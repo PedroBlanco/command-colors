@@ -55,12 +55,12 @@ async function withBrowser(run,{owner='alice'}={}) {
       else{state.lab=true;status=201;response={code:'SECTION_LAB_INITIALIZED'}}
     }
     else if(path===`/api/matches/${MATCH}/ancients-lab` && state.login && state.lab){
-      const own=[{instanceId:'card_left_A',definitionId:'ORDER_2_LEFT'}];
+      const own=state.labHand??[{instanceId:'card_left_A',definitionId:'ORDER_2_LEFT'}];
       response={matchId:MATCH,status:'READY',
         players:[{side:'A',handle:owner},{side:'B',handle:'bob'}],
         state:{matchId:MATCH,status:'LAB_ONLY',you:'A',turn:state.labTurn,
           revision:state.labRevision,phase:state.labPhase,yourHand:own,
-          opponentCardCount:2,board:[
+          opponentCardCount:2,...(state.labPreviousCard?{previousCardEffect:state.labPreviousCard}:{}),board:[
             {id:'unitA',side:'A',col:2,row:7,unitType:'LIGHT_INFANTRY'},
             {id:'unitB',side:'B',col:10,row:1,unitType:'MEDIUM_CAVALRY'}
           ],movedUnitIds:[],orderedUnitIds:state.labPhase==='LAB_RESOLUTION_PENDING'?['unitA']:[],
@@ -435,6 +435,20 @@ test('browser: explicit loopback Ancients mode uses distinct authenticated route
  assert.equal(ctx.feeds[1].url,`/api/matches/${MATCH}/ancients-lab/updates`);
  assert.equal(ctx.element('ancients-play').disabled,false);
  assert.match(ctx.element('ancients-status').textContent,/AWAIT_CARD/);
+ assert.match(ctx.element('ancients-card').children[0].textContent,/2 unidades o líderes.*izquierda/);
+ assert.match(ctx.element('ancients-card-hint').textContent,/sección indicada/);
+ ctx.state.labHand=[{instanceId:'counter',definitionId:'COUNTER_ATTACK'},{instanceId:'card_left_A',definitionId:'ORDER_2_LEFT'}];
+ await ctx.element('ancients-refresh').dispatch('click');
+ assert.equal(ctx.element('ancients-card').children[0].disabled,true);
+ assert.equal(ctx.element('ancients-card').value,'card_left_A');
+ ctx.element('ancients-card').value='counter';await ctx.element('ancients-card').dispatch('change');
+ assert.equal(ctx.element('ancients-play').disabled,true);
+ assert.match(ctx.element('ancients-card-hint').textContent,/No disponible/);
+ ctx.state.labPreviousCard='ORDER_3_RIGHT';
+ await ctx.element('ancients-refresh').dispatch('click');
+ assert.equal(ctx.element('ancients-play').disabled,false);
+ assert.match(ctx.element('ancients-card-hint').textContent,/3 unidades o líderes.*derecha/);
+ ctx.element('ancients-card').value='card_left_A';await ctx.element('ancients-card').dispatch('change');
  const init=ctx.requests.find(r=>r.path===`/api/matches/${MATCH}/ancients-lab/initialize`);
  assert.equal(init.method,'POST');
  assert.deepEqual(JSON.parse(init.body),{scenarioId:'open-field-v1'});

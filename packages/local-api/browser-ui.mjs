@@ -266,6 +266,47 @@ function ancientsCombatHexChoice(state,cell,index){
   }
   return current?candidates.findIndex(c=>c.attackerId===current.attackerId&&c.targetId===piece.id):-1;
 }
+const cardNames={ORDER_LIGHT_TROOPS:'Orden a tropas ligeras',ORDER_MEDIUM_TROOPS:'Orden a tropas medias',ORDER_HEAVY_TROOPS:'Orden a tropas pesadas',ORDER_MOUNTED_TROOPS:'Orden a tropas montadas',COORDINATED_ATTACK:'Ataque coordinado',OUT_FLANKED:'Ataque por los flancos',LINE_COMMAND:'Orden en línea',DOUBLE_TIME:'Paso acelerado',MOUNTED_CHARGE:'Carga de tropas montadas',CLASH_OF_SHIELDS:'Choque de escudos',LEADERSHIP_ANY_SECTION:'Liderazgo en cualquier sección',INSPIRED_LEFT_LEADERSHIP:'Liderazgo inspirado izquierdo',INSPIRED_CENTER_LEADERSHIP:'Liderazgo inspirado central',INSPIRED_RIGHT_LEADERSHIP:'Liderazgo inspirado derecho',DARKEN_THE_SKY:'Oscurecer el cielo',MOVE_FIRE_MOVE:'Mover, disparar y mover',RALLY:'Reagrupar',I_AM_SPARTACUS:'Yo soy Espartaco',COUNTER_ATTACK:'Contraataque',FIRST_STRIKE:'Primer golpe'};
+function ancientsCardName(id){
+  const section=/^ORDER_([234])_(LEFT|CENTER|RIGHT)$/.exec(id??'');
+  if(section)return 'Orden a '+section[1]+' unidades o líderes · '+({LEFT:'izquierda',CENTER:'centro',RIGHT:'derecha'}[section[2]]);
+  return Object.hasOwn(cardNames,id)?cardNames[id]:id??'';
+}
+function ancientsCardHint(id,previous){
+  if(/^ORDER_[234]_(LEFT|CENTER|RIGHT)$/.test(id??''))return 'Elige piezas de la sección indicada, desde tu perspectiva.';
+  const hints={
+    ORDER_LIGHT_TROOPS:'Ordena tropas ligeras; la infantería ligera puede atravesar una unidad amiga.',
+    ORDER_MEDIUM_TROOPS:'Ordena tropas medias según el tamaño de tu mano.',
+    ORDER_HEAVY_TROOPS:'Ordena tropas pesadas según el tamaño de tu mano.',
+    ORDER_MOUNTED_TROOPS:'Selecciona tropas montadas o líderes.',
+    COORDINATED_ATTACK:'Distribuye una orden por sección.',
+    OUT_FLANKED:'Distribuye hasta dos órdenes por cada flanco.',
+    LINE_COMMAND:'Selecciona una línea de unidades a pie conectadas.',
+    DOUBLE_TIME:'Ordena un grupo de hasta cuatro unidades a pie para combatir de cerca.',
+    MOUNTED_CHARGE:'Refuerza el combate cercano de tropas montadas, también el adicional.',
+    CLASH_OF_SHIELDS:'Ataca con las unidades ya adyacentes; sin movimiento previo.',
+    LEADERSHIP_ANY_SECTION:'Ordena un grupo conectado desde un líder o una unidad alternativa.',
+    INSPIRED_LEFT_LEADERSHIP:'Activa un grupo desde un líder de la izquierda o una unidad alternativa.',
+    INSPIRED_CENTER_LEADERSHIP:'Activa un grupo desde un líder del centro o una unidad alternativa.',
+    INSPIRED_RIGHT_LEADERSHIP:'Activa un grupo desde un líder de la derecha o una unidad alternativa.',
+    DARKEN_THE_SKY:'Las unidades con disparo pueden disparar dos veces, por separado.',
+    MOVE_FIRE_MOVE:'Separa el movimiento inicial, los disparos y el segundo movimiento.',
+    RALLY:'Recupera bloques de unidades elegibles cercanas a líderes y ordénalas.',
+    I_AM_SPARTACUS:'Las tiradas determinan las órdenes y el combate recibe una bonificación.',
+    FIRST_STRIKE:'Reacción defensiva antes de una tirada de combate cercano.'
+  };
+  if(id==='COUNTER_ATTACK')return previous?'Reproduce la orden anterior: '+ancientsCardName(previous)+'. El motor aplica el cambio de sección que corresponda.':'No disponible: aún no hay una carta anterior que copiar.';
+  return Object.hasOwn(hints,id)?hints[id]:'';
+}
+function updateAncientsCardChoice(state){
+  const select=el('ancients-card'),button=el('ancients-play'),hint=el('ancients-card-hint');
+  const lab=state?.status==='LAB_ONLY',hand=lab?state.yourHand??[]:[];
+  const card=hand.find(c=>c.instanceId===select.value);
+  const playable=!!card&&(card.definitionId!=='COUNTER_ATTACK'||!!state.previousCardEffect);
+  hint.textContent=card?ancientsCardHint(card.definitionId,state.previousCardEffect):'';
+  button.disabled=!lab||state.turn!==state.you||state.phase!=='AWAIT_CARD'||!!state.diceLab?.victory?.winner||!!state.historyLimitReached||!playable;
+}
+
 function renderAncients() {
   const lab=cached?.status==='LAB_ONLY';
   const ready=lobbyStatus==='READY'&&Boolean(cached?.matchId);
@@ -285,6 +326,8 @@ function renderAncients() {
   if(!lab){
     ancientsDraft=null;ancientsDraftScope=null;ancientsRetry=null;
     el('ancients-ranged-choice').replaceChildren();
+    el('ancients-card').replaceChildren();
+    updateAncientsCardChoice(null);
     el('ancients-status').textContent=ready
       ? 'Demo de Ancients no iniciada. Requiere activación local expresa.'
       : 'No hay partida preparada.';
@@ -323,9 +366,9 @@ function renderAncients() {
   el('ancients-objectives').textContent=objectives.length?'Objetivos: '+objectives.map(o=>`${o.side}: ${o.cells.map(c=>`(${c.col+1},${c.row+1})`).join(', ')} · ${o.banners} med. · ${modes[o.mode]} · ${o.claimed?'conquistado':o.active?'activo':`${o.occupied}/${o.minUnits} unidades`}`).join('; '):'';
   const selection=cached.selectionCard;
   const clash=(cached.effectiveCardInPlay??cached.cardInPlay)==='CLASH_OF_SHIELDS',darken=!!cached.diceLab?.darken,noMove=clash||darken;
-  const cardNames={ORDER_LIGHT_TROOPS:'Orden a tropas ligeras',ORDER_MEDIUM_TROOPS:'Orden a tropas medias',ORDER_HEAVY_TROOPS:'Orden a tropas pesadas',ORDER_MOUNTED_TROOPS:'Orden a tropas montadas',COORDINATED_ATTACK:'Ataque coordinado',OUT_FLANKED:'Ataque por los flancos',LINE_COMMAND:'Orden en línea',DOUBLE_TIME:'Paso acelerado',MOUNTED_CHARGE:'Carga de tropas montadas',CLASH_OF_SHIELDS:'Choque de escudos',LEADERSHIP_ANY_SECTION:'Liderazgo en cualquier sección',INSPIRED_LEFT_LEADERSHIP:'Liderazgo inspirado izquierdo',INSPIRED_CENTER_LEADERSHIP:'Liderazgo inspirado central',INSPIRED_RIGHT_LEADERSHIP:'Liderazgo inspirado derecho',DARKEN_THE_SKY:'Oscurecer el cielo',MOVE_FIRE_MOVE:'Mover, disparar y mover',RALLY:'Reagrupar',I_AM_SPARTACUS:'Yo soy Espartaco',COUNTER_ATTACK:'Contraataque',FIRST_STRIKE:'Primer golpe'};
-  if(isTurn&&selection)el('ancients-status').textContent+=' · '+(cardNames[cached.cardInPlay]??cached.cardInPlay)+' · máximo '+selection.maximumOrders+' órdenes'+(selection.fallback?' (sin tropas de esa clase)':selection.family==='LEADERSHIP'?' (grupo contiguo desde un líder válido o una sola unidad; sin separar líderes adjuntos)':selection.connected?' (grupo de unidades contiguas)':'');
-  if(cached.cardInPlay==='COUNTER_ATTACK')el('ancients-status').textContent+=' · Contraataque: '+(cardNames[cached.effectiveCardInPlay]??cached.effectiveCardInPlay);
+  if(cached.cardInPlay)el('ancients-status').textContent+=' · '+ancientsCardName(cached.cardInPlay);
+  if(isTurn&&selection)el('ancients-status').textContent+=' · máximo '+selection.maximumOrders+' órdenes'+(selection.fallback?' (sin tropas de esa clase)':selection.family==='LEADERSHIP'?' (grupo contiguo desde un líder válido o una sola unidad; sin separar líderes adjuntos)':selection.connected?' (grupo de unidades contiguas)':'');
+  if(cached.cardInPlay==='COUNTER_ATTACK')el('ancients-status').textContent+=' · Contraataque: '+ancientsCardName(cached.effectiveCardInPlay);
   if(darken)el('ancients-status').textContent+=' · Doble disparo: '+cached.diceLab.resolvedUnitIds.length+' unidades han disparado, '+cached.diceLab.darken.twice.length+' dos veces';
   if(mfm)el('ancients-status').textContent+=' · '+(secondMove?'Segundo movimiento':movementClosed?'Disparos':'Primer movimiento');
   if(cached.diceLab?.rallyFaces)el('ancients-status').textContent+=' · Dados de reagrupación: '+cached.diceLab.rallyFaces.join(', ')+' · Selecciona una unidad por dado aplicable';
@@ -336,12 +379,13 @@ function renderAncients() {
   for(const card of cached.yourHand??[]){
     const option=document.createElement('option');
     option.value=card.instanceId;
-    option.textContent=cardNames[card.definitionId]??card.definitionId;
+    option.textContent=ancientsCardName(card.definitionId);
     if(card.definitionId==='COUNTER_ATTACK'&&!cached.previousCardEffect)option.disabled=true;
     cardSelect.appendChild(option);
   }
-  if((cached.yourHand??[]).some(c=>c.instanceId===chosen))
-    cardSelect.value=chosen;
+  const playableCards=(cached.yourHand??[]).filter(c=>c.definitionId!=='COUNTER_ATTACK'||cached.previousCardEffect);
+  cardSelect.value=playableCards.some(c=>c.instanceId===chosen)?chosen:playableCards[0]?.instanceId??'';
+  updateAncientsCardChoice(cached);
   const unitSelect=el('ancients-units');
   const selected=new Set(Array.from(unitSelect.selectedOptions??[],x=>x.value));
   unitSelect.replaceChildren();
@@ -399,8 +443,6 @@ function renderAncients() {
   const locked=new Set(Array.isArray(cached.unitsLockedByLeader)?cached.unitsLockedByLeader:[]);
   const selectable=movementLocked||!isTurn||noMove?[]:(cached.board??[]).filter(u=>u.side===cached.you&&
     ordered.has(u.id)&&!moved.has(u.id)&&!locked.has(u.id)).map(u=>u.id);
-  el('ancients-play').disabled=!isTurn||cached.phase!=='AWAIT_CARD'||
-    (cached.yourHand??[]).length===0;
   el('ancients-order').disabled=!isTurn||cached.phase!=='ASSIGN_ORDERS';
   const reserve=cached.scenarioReserveOptions,rc=el('ancients-reserve-controls');
   if(rc){
@@ -1182,6 +1224,7 @@ action('ancients-start',async()=>{
   return privateScope.isCurrent(ticket,id);
 });
 action('ancients-refresh',inspect);
+el('ancients-card').addEventListener('change',()=>updateAncientsCardChoice(cached));
 action('ancients-play',()=>sendAncients('PLAY_SECTION_CARD',{
   cardInstanceId:el('ancients-card').value
 }));
