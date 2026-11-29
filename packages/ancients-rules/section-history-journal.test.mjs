@@ -2411,7 +2411,8 @@ test('V33 elephant rampage: opponent of each affected piece rolls and replay pre
   assert.equal(a.canRoll,true);assert.equal(a.remaining.find(u=>u.unitId===target).rollBy,actor);
   const denied=apply(s,cmd('ROLL_SECTION_ELEPHANT_RAMPAGE_LAB',s.revision,{actor:wrong,unitId:target}));
   assert.equal(denied.code,'RAMPAGE_WRONG_ROLLER');
-  assert.equal(run('ROLL_SECTION_ELEPHANT_RAMPAGE_LAB',{unitId:target},actor).side,actor);
+  const event=run('ROLL_SECTION_ELEPHANT_RAMPAGE_LAB',{unitId:target},actor);
+  assert.equal(event.roller,actor);assert.equal(event.side,wrong);
  }
  assert.equal(project(s,'A').diceLab.rampage.canRoll,false);
  assert.equal(project(s,'B').diceLab.rampage.canRoll,false);

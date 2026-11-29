@@ -1006,7 +1006,9 @@ export function applySectionDiceCommand(state,next,command){
     if(replayed?.pending)return deny('RAMPAGE_LEADER_EVASION_PENDING');
     const roll=replayed?deriveRampageWithLeader(replayed.shadow,unit,state.revision+1):deriveRampageRoll(state,unit,state.revision+1);
     next.diceLab.rampage.push(roll);
-    event={kind:'SECTION_ELEPHANT_RAMPAGE_ROLL_LAB',side,...roll,combatResolved:false};
+    // roll.side describes the affected piece; preserve that historical field.
+    event={kind:'SECTION_ELEPHANT_RAMPAGE_ROLL_LAB',side,...roll,
+      ...(d.version>=33?{roller:side}:{}),combatResolved:false};
   }else if(command.type==='EVADE_SECTION_RAMPAGE_LEADER_LAB'){
     const ctx=elephantContext(state);
     if(d.version<8||!ctx||ctx.leaderPending)return deny('LEADER_EVASION_NOT_AVAILABLE');

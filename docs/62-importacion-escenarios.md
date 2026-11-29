@@ -178,3 +178,5 @@ Durante el combate se destacan las unidades propias que disponen de ataques, el 
 ## V33: responsabilidad de las tiradas de estampida
 
 Las nuevas partidas creadas desde el catálogo asignan cada tirada de estampida al adversario del propietario de la pieza afectada, de acuerdo con la sección 12 del reglamento base ([Retreat](https://www.commandsandcolors.net/ancients/the-game/main/12-retreat.html)). El servidor verifica el actor por pieza y la interfaz ofrece únicamente las tiradas que corresponden al participante. El turno y el atacante efectivo no se modifican. Las partidas V1–V32 conservan su semántica y no se migran. Continúa pendiente una interpretación explícita del caso de un elefante con líder adjunto ante otro líder amigo aislado que impide la retirada; no se introduce una resolución inventada.
+
+El evento público V33 identifica por separado el bando de la pieza afectada (`side`) y el jugador responsable (`roller`); se conserva la forma de los eventos V1–V32.

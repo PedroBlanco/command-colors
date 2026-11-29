@@ -188,7 +188,8 @@ function ancientsNextAction(state){
   if(d?.blocker==='RETREAT_PENDING'){
     if(d.rampage?.remaining?.length){
       const rollers=[...new Set(d.rampage.remaining.map(u=>u.rollBy??combatSide))];
-      return step(rollers.includes(state.you)?state.you:rollers[0],'Resolver las tiradas de estampida contra las piezas del adversario.');
+      return step(rollers.includes(state.you)?state.you:rollers[0],
+        d.rampage.remaining.some(u=>u.rollBy)?'Resolver las tiradas de estampida contra las piezas del adversario.':'Resolver las tiradas de estampida.');
     }
     if(d.retreat?.options?.length||!d.retreat?.reason)return step(defender,'Elegir la ruta de retirada.');
     return step(combatSide,'Resolver el efecto pendiente de la retirada.');
