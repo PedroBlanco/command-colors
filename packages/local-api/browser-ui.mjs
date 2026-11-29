@@ -205,6 +205,44 @@ function ancientsNextAction(state){
   return step(turn,'Consultar la fase actual.');
 }
 
+// Report only facts already present in the authenticated public projection.
+// No new persisted result, no reveal of hands or unrevealed cards.
+function ancientsFinalReport(state){
+  const d=state.diceLab,v=d?.victory;
+  if(!v?.winner)return null;
+  const name=side=>state.scenario?.factions?.[side]??'Bando '+side;
+  const outcome=v.winner==='DRAW'?'Empate':v.winner===state.you?'Victoria':'Derrota';
+  const reason=v.reason==='DESIGNATED_LEADER_LOST'?'Pérdida del líder decisivo.':
+    v.winner==='DRAW'?'Ambos bandos alcanzaron su objetivo de medallas.':'Se alcanzó el objetivo de medallas.';
+  const scores=['A','B'].map(side=>{
+    const casualties=Array.isArray(d.casualties)?d.casualties.filter(c=>c.awardedTo===side):null;
+    const objectives=(state.victoryObjectives??[]).filter(o=>o.side===side&&o.active).reduce((n,o)=>n+o.banners,0);
+    const exit=state.scenarioUnitExit;
+    const exits=exit?.rule?.side===side?exit.exited.length*exit.rule.banners:0;
+    const breakdown=casualties===null?null:{
+      units:casualties.filter(c=>c.kind==='UNIT').length,
+      leaders:casualties.filter(c=>c.kind==='LEADER').length,objectives,exits
+    };
+    return {side,name:name(side),score:v.banners?.[side]??d.banners?.[side]??0,target:v.targets[side],breakdown};
+  });
+  return {outcome,title:state.scenario?.title??'Ancients experimental',reason,
+    winner:v.winner==='DRAW'?null:name(v.winner),scores,revision:state.revision};
+}
+function renderAncientsFinal(state){
+  const report=ancientsFinalReport(state),panel=el('ancients-final');
+  panel.hidden=!report;
+  const rows=el('ancients-final-scores');rows.replaceChildren();
+  el('ancients-final-title').textContent=report?report.outcome+' — '+report.title:'';
+  el('ancients-final-reason').textContent=report?(report.winner?'Vencedor: '+report.winner+'. ':'')+report.reason+' Revisión final: '+report.revision+'.':'';
+  if(!report)return;
+  for(const s of report.scores){
+    const row=document.createElement('li');
+    const b=s.breakdown;
+    row.textContent=s.name+' ('+s.side+'): '+s.score+' / '+s.target+' medallas'+
+      (b?' — unidades enemigas: '+b.units+'; líderes enemigos: '+b.leaders+'; objetivos: '+b.objectives+'; salidas: '+b.exits:'');
+    rows.appendChild(row);
+  }
+}
 function renderAncients() {
   const lab=cached?.status==='LAB_ONLY';
   const ready=lobbyStatus==='READY'&&Boolean(cached?.matchId);
@@ -220,6 +258,7 @@ function renderAncients() {
   el('ancients-scenario-label').hidden=el('ancients-start').disabled||!available.length;
   el('ancients-refresh').disabled=!ready;
   el('ancients-controls').hidden=!lab;
+  renderAncientsFinal(lab?cached:{});
   if(!lab){
     ancientsDraft=null;ancientsDraftScope=null;ancientsRetry=null;
     el('ancients-status').textContent=ready

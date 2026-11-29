@@ -164,3 +164,7 @@ La pasarela SQLite admite explícitamente `DEPLOY_SCENARIO_RESERVE` y `EXIT_SCEN
 ## Coste de reconstrucción del diario
 
 La pasarela mantiene un único prefijo verificado por conexión SQLite (hasta 4 Mi caracteres serializados). Cada lectura sigue obteniendo y comparando el estado inicial, comandos privados, eventos públicos y firmas de idempotencia; no se usa la revisión como prueba de identidad. Si el prefijo coincide, solo se ejecutan los comandos nuevos; si difiere, se reconstruye desde el origen. Siempre se comprueba la igualdad de la instantánea final. El caché no persiste, no modifica el esquema y se pierde al reiniciar. La comprobación de sesión y pertenencia sigue en cada transacción. No se elimina el coste lineal de lectura/comparación; queda pendiente medir el rendimiento con diarios largos en el entorno nativo.
+
+## Resultado final consultable
+
+El navegador muestra victoria, derrota o empate desde la perspectiva del participante, el escenario, la facción vencedora, el motivo de finalización y el desglose de medallas por bajas de unidades/líderes enemigos, objetivos y salidas. Se deriva exclusivamente de la proyección autorizada existente; no altera la puntuación del motor ni revela manos o mazo. El tablero final y la actualización manual siguen disponibles. El panel se limpia al cerrar sesión o cambiar a una vista no inicializada.

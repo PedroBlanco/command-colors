@@ -28,6 +28,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f1;border-radius
 #movement-board{display:block;width:100%;min-width:510px;height:auto;aspect-ratio:510 / 430}
 #ancients-board{display:block;width:100%;min-width:510px;height:auto;aspect-ratio:510 / 430}
 #ancients-board-viewport{overflow-x:auto;border:1px solid #a4b5b0;border-radius:8px;background:#e7e8de}
+#ancients-final{border-color:#53756e;margin:12px 0;background:#f4f8f6}
+#ancients-final h3{margin-top:0}
+#ancients-final li{margin:8px 0}
 #ancients-units{min-height:95px}
 #ancients-leader-orders{min-height:60px}
 .leader-marker{fill:#512e8a;stroke:#fff;stroke-width:.8px;paint-order:stroke;font-size:14px;font-weight:900}
@@ -129,6 +132,10 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 <button id="ancients-start" type="button" disabled>Inicializar partida de Ancients</button>
 <button id="ancients-refresh" type="button" disabled>Actualizar demo</button>
 <p id="ancients-status" role="status" aria-live="polite">No se ha iniciado el laboratorio.</p>
+<section id="ancients-final" hidden aria-labelledby="ancients-final-title">
+<h3 id="ancients-final-title"></h3><p id="ancients-final-reason"></p><ul id="ancients-final-scores"></ul>
+<p>El tablero y las medallas finales permanecen disponibles para consulta. Las manos siguen siendo privadas.</p>
+</section>
 <div id="ancients-controls" hidden>
 <p id="ancients-next-action" role="status" aria-live="polite" style="font-weight:700"></p>
 <p id="ancients-banners" role="status" aria-live="polite"></p>
