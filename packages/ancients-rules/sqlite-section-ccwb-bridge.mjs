@@ -16,6 +16,8 @@ import {precheckStagedAncientsMovement,
   precheckStagedAncientsLeaderMovement,
   precheckStagedAncientsMovementSequence} from './staged-movement-preflight.mjs';
 
+import {ANCIENTS_LAB_COMMAND_FIELDS as TYPES} from './section-command-fields.mjs';
+
 const KEY=/^[A-Za-z0-9_-]{8,80}$/;
 // One verified prefix per SQLite connection, shared by short-lived bridges.
 // Never trust revision alone: compare the full initial state, commands,
@@ -23,42 +25,7 @@ const KEY=/^[A-Za-z0-9_-]{8,80}$/;
 // snapshots cannot be mutated by callers. A new process starts with no cache.
 const verifiedPrefixes=new WeakMap();
 const MAX_PREFIX_CHARS=4*1024*1024;
-const TYPES=Object.freeze({
-  PLAY_SECTION_CARD:['cardInstanceId'],
-  ASSIGN_SECTION_ORDERS:['unitIds','leaderIds'],
-  ASSIGN_SECTION_RALLY_LAB:['allocations'],
-  DEPLOY_SCENARIO_RESERVE:['section','placements','leaderUnitId'],
-  EXIT_SCENARIO_UNIT:['unitId','path'],
-  // LAB_ONLY: this is persisted on the lab board, not an official scenario.
-  MOVE_SECTION_FOOT_PATH_V2:['unitId','path'],
-  MOVE_SECTION_MOUNTED_PATH_V1:['unitId','path'],
-  MOVE_SECTION_LEADER_PATH_V1:['leaderId','path'],
-  FINISH_SECTION_MOVEMENT_LAB:[],
-  PREPARE_SECTION_RANGED_LAB:['attackerId','targetId'],
-  PREPARE_SECTION_CLOSE_LAB:['attackerId','targetId'],
-  DECLINE_SECTION_BATTLE_BACK_LAB:[],
-  ACCEPT_SECTION_BATTLE_BACK_LAB:[],
-  ACCEPT_SECTION_FIRST_STRIKE_LAB:[],
-  DECLINE_SECTION_FIRST_STRIKE_LAB:[],
-  CHOOSE_SECTION_MOMENTUM_LAB:['path'],
-  DECLINE_SECTION_BONUS_CLOSE_LAB:[],
-  CHOOSE_SECTION_UNIT_EVADE_LAB:['path'],
-  CANCEL_SECTION_RANGED_LAB:[],
-  ROLL_SECTION_RANGED_DIGITAL_LAB:[],
-  DECLARE_SECTION_RANGED_PHYSICAL_LAB:['faces'],
-  CHOOSE_SECTION_ELEPHANT_RED_LAB:['ignore'],
-  REVIEW_SECTION_RANGED_PHYSICAL_LAB:['accept'],
-  FINALIZE_SECTION_RANGED_LAB:[],
-  ARCHIVE_SECTION_RANGED_LAB:[],
-  RETRY_SECTION_PHYSICAL_LAB:[],
-  ROLL_SECTION_LEADER_CASUALTY_LAB:[],
-  EVADE_SECTION_LEADER_LAB:['path','exit'],
-  CHOOSE_SECTION_MORALE_LAB:['ignored'],
-  RETREAT_SECTION_UNIT_LAB:['path'],
-  ROLL_SECTION_ELEPHANT_RAMPAGE_LAB:['unitId'],
-  EVADE_SECTION_RAMPAGE_LEADER_LAB:['path','exit'],
-  END_EXPERIMENTAL_TURN:[]
-});
+
 const denied=(status,code)=>Object.freeze({status,code});
 const exact=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype;

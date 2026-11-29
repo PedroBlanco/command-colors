@@ -168,3 +168,5 @@ La pasarela mantiene un único prefijo verificado por conexión SQLite (hasta 4 
 ## Resultado final consultable
 
 El navegador muestra victoria, derrota o empate desde la perspectiva del participante, el escenario, la facción vencedora, el motivo de finalización y el desglose de medallas por bajas de unidades/líderes enemigos, objetivos y salidas. Se deriva exclusivamente de la proyección autorizada existente; no altera la puntuación del motor ni revela manos o mazo. El tablero final y la actualización manual siguen disponibles. El panel se limpia al cerrar sesión o cambiar a una vista no inicializada.
+
+La lista de campos aceptados por los comandos de Ancients se comparte entre HTTP y SQLite en `packages/ancients-rules/section-command-fields.mjs`. Cada adaptador conserva su validación de identidad y forma de petición, y el motor valida la legalidad. No se amplía la superficie pública de comandos.

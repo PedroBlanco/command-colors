@@ -8,45 +8,12 @@ import {fileURLToPath} from 'node:url';
 import {browserConfig, cookieSession, sessionCookie, allowedBrowserRequest, validBrowserMutation} from './browser-session.mjs';
 import {startRevisionStream,startAncientsLabRevisionStream} from './revision-stream.mjs';
 import {createAncientsScenarioCatalog} from '../ancients-rules/scenario-catalog.mjs';
+import {ANCIENTS_LAB_COMMAND_FIELDS} from '../ancients-rules/section-command-fields.mjs';
 
 const MAX_BODY = 8192;
 const MAX_REVISION_STREAMS = 16;
 // Explicit opt-in; NEVER reuse generic synthetic endpoints for lab commands.
-const ANCIENTS_LAB_COMMAND_FIELDS=Object.freeze({
-  PLAY_SECTION_CARD:['cardInstanceId'],
-  ASSIGN_SECTION_ORDERS:['unitIds','leaderIds'],
-  ASSIGN_SECTION_RALLY_LAB:['allocations'],
-  DEPLOY_SCENARIO_RESERVE:['section','placements','leaderUnitId'],
-  EXIT_SCENARIO_UNIT:['unitId','path'],
-  MOVE_SECTION_FOOT_PATH_V2:['unitId','path'],
-  MOVE_SECTION_MOUNTED_PATH_V1:['unitId','path'],
-  MOVE_SECTION_LEADER_PATH_V1:['leaderId','path'],
-  FINISH_SECTION_MOVEMENT_LAB:[],
-  PREPARE_SECTION_RANGED_LAB:['attackerId','targetId'],
-  PREPARE_SECTION_CLOSE_LAB:['attackerId','targetId'],
-  DECLINE_SECTION_BATTLE_BACK_LAB:[],
-  ACCEPT_SECTION_BATTLE_BACK_LAB:[],
-  ACCEPT_SECTION_FIRST_STRIKE_LAB:[],
-  DECLINE_SECTION_FIRST_STRIKE_LAB:[],
-  CHOOSE_SECTION_MOMENTUM_LAB:['path'],
-  DECLINE_SECTION_BONUS_CLOSE_LAB:[],
-  CHOOSE_SECTION_UNIT_EVADE_LAB:['path'],
-  CANCEL_SECTION_RANGED_LAB:[],
-  ROLL_SECTION_RANGED_DIGITAL_LAB:[],
-  DECLARE_SECTION_RANGED_PHYSICAL_LAB:['faces'],
-  CHOOSE_SECTION_ELEPHANT_RED_LAB:['ignore'],
-  REVIEW_SECTION_RANGED_PHYSICAL_LAB:['accept'],
-  FINALIZE_SECTION_RANGED_LAB:[],
-  ARCHIVE_SECTION_RANGED_LAB:[],
-  RETRY_SECTION_PHYSICAL_LAB:[],
-  ROLL_SECTION_LEADER_CASUALTY_LAB:[],
-  EVADE_SECTION_LEADER_LAB:['path','exit'],
-  CHOOSE_SECTION_MORALE_LAB:['ignored'],
-  RETREAT_SECTION_UNIT_LAB:['path'],
-  ROLL_SECTION_ELEPHANT_RAMPAGE_LAB:['unitId'],
-  EVADE_SECTION_RAMPAGE_LEADER_LAB:['path','exit'],
-  END_EXPERIMENTAL_TURN:[]
-});
+
 const denied = (code, status = 403) => ({status, body: {code}});
 const HTML_FILE = fileURLToPath(new URL('./browser-ui.html',import.meta.url));
 const CLIENT_FILE = fileURLToPath(new URL('./browser-ui.mjs',import.meta.url));
