@@ -387,6 +387,19 @@ test('Ancients board shows leader attached to unit and refuses impossible rival 
  }),/INVALID_MOVEMENT_LEADER_VIEW/);
 });
 
+test('Ancients combat hints distinguish attacker, unit target and lone leader target',()=>{
+ const {svg}=fixture(),units=view().board,leaders=[{id:'enemyLeader',side:'B',col:6,row:4}];
+ const picked=[];
+ renderMovementBoard(svg,units,null,c=>picked.push(c),'A',{leaders,selectableUnitIds:['synthetic-a'],
+  selectedAttackerId:'synthetic-a',combatTargetIds:['synthetic-b','enemyLeader'],selectedTargetId:'enemyLeader'});
+ assert.equal(cell(svg,3,4).classes.has('hex-combat-attacker'),true);
+ assert.equal(cell(svg,5,4).classes.has('hex-combat-selectable'),true);
+ assert.equal(cell(svg,6,4).classes.has('hex-combat-selected'),true);
+ assert.equal(cell(svg,7,4).classes.has('hex-combat-attacker'),false);
+ cell(svg,6,4).dispatch('click');
+ assert.deepEqual(picked,[{col:6,row:4}]);
+});
+
 test('official SVG: 113 cells, canonical selection, B rotation and missing short-row cell',()=>{
  const {svg}=fixture(),picked=[],geometryId='OFFICIAL_ODD_R_113';
  const units=[{id:'A1',side:'A',col:4,row:6},{id:'B1',side:'B',col:4,row:2}];

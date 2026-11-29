@@ -517,6 +517,10 @@ test('browser: ranged plan uses server candidates, locks movement and displays d
  assert.equal(ctx.element('ancients-combat').hidden,false);
  assert.equal(ctx.element('ancients-move').disabled,true);
  assert.match(ctx.element('ancients-ranged-choice').children[0].textContent,/unitA.*unitB.*2 dados/);
+ assert.match(ctx.element('ancients-combat-board-hint').textContent,/Atacante unitA; objetivo unitB/);
+ const beforeSelection=ctx.requests.filter(r=>r.path.endsWith('/ancients-lab/commands')).length;
+ await ctx.element('ancients-ranged-choice').dispatch('change');
+ assert.equal(ctx.requests.filter(r=>r.path.endsWith('/ancients-lab/commands')).length,beforeSelection);
  await ctx.element('ancients-prepare-ranged').dispatch('click');
  assert.match(ctx.element('ancients-combat-status').textContent,/2 dados/);
  assert.equal(ctx.element('ancients-end').disabled,true);

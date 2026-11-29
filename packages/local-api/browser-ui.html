@@ -54,6 +54,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f1;border-radius
 .hex-target.hex-next .hex-shape{fill:#d8ebd1;stroke:#267951;stroke-width:2.8}
 .hex-target.hex-combat-selectable .hex-shape{stroke:#a34d43;stroke-width:2.8}
 .hex-target.hex-combat-selected .hex-shape{fill:#f3bbb2;stroke:#853026;stroke-width:4}
+.hex-target.hex-combat-attacker .hex-shape{fill:#c8e4ed;stroke:#1c6880;stroke-width:4}
 .hex-next-marker{fill:#267951;opacity:.8}
 .hex-target.hex-origin .hex-shape{fill:#f5cc74;stroke:#986f23;stroke-width:3}
 .hex-target.hex-route .hex-shape{fill:#c7d8a3;stroke:#557c31;stroke-width:3}
@@ -157,6 +158,7 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 <svg id="ancients-board" role="group" aria-label="Tablero experimental de Ancients" viewBox="0 0 510 430"></svg>
 </div>
 <p id="ancients-route-status" role="status" aria-live="polite">Selecciona una unidad ordenada.</p>
+<p id="ancients-combat-board-hint" role="status" aria-live="polite"></p>
 <button id="ancients-clear-path" disabled>Borrar ruta</button>
 <button id="ancients-move" disabled>Confirmar ruta</button>
 <button id="ancients-exit-unit" type="button" hidden disabled>Salir por borde enemigo (+medalla)</button><p id="ancients-exit-feedback" role="status"></p>

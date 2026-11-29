@@ -243,6 +243,25 @@ function renderAncientsFinal(state){
     rows.appendChild(row);
   }
 }
+// The server supplies the candidates; selecting a hex only changes the local
+// choice. Never derive attack permission from distance or terrain in the UI.
+function availableAncientsCombats(state){
+  const c=state?.combatLab,d=state?.diceLab;
+  return state?.status==='LAB_ONLY'&&state.you===state.turn&&state.phase==='LAB_RESOLUTION_PENDING'&&
+    c?.movementClosed&&!c.plan&&d?.moveFireMove!=='SECOND'&&!d?.victory?.winner&&
+    !state.historyLimitReached&&!d?.marshPending&&!d?.battleBackPending&&!d?.momentumPending
+    ?c.candidates??[]:[];
+}
+function ancientsCombatHexChoice(state,cell,index){
+  const candidates=availableAncientsCombats(state),current=candidates[index];
+  const unit=(state.board??[]).find(u=>u.col===cell.col&&u.row===cell.row);
+  const piece=unit??(state.leaders??[]).find(l=>l.col===cell.col&&l.row===cell.row);
+  if(!piece)return -1;
+  if(piece.side===state.you){
+    return current?.attackerId===piece.id?index:candidates.findIndex(c=>c.attackerId===piece.id);
+  }
+  return current?candidates.findIndex(c=>c.attackerId===current.attackerId&&c.targetId===piece.id):-1;
+}
 function renderAncients() {
   const lab=cached?.status==='LAB_ONLY';
   const ready=lobbyStatus==='READY'&&Boolean(cached?.matchId);
@@ -261,6 +280,7 @@ function renderAncients() {
   renderAncientsFinal(lab?cached:{});
   if(!lab){
     ancientsDraft=null;ancientsDraftScope=null;ancientsRetry=null;
+    el('ancients-ranged-choice').replaceChildren();
     el('ancients-status').textContent=ready
       ? 'Demo de Ancients no iniciada. Requiere activación local expresa.'
       : 'No hay partida preparada.';
@@ -280,6 +300,7 @@ function renderAncients() {
   const scope=[cached.matchId,cached.you,cached.revision,cached.phase].join(':');
   if(ancientsDraftScope!==scope){
     ancientsDraft=null;ancientsRetry=null;ancientsDraftScope=scope;
+    el('ancients-ranged-choice').value='';
     for(let i=1;i<=7;i++)el('ancients-physical-die-'+i).value='';
   }
   el('ancients-status').textContent=
@@ -413,7 +434,7 @@ function renderAncients() {
   el('ancients-combat').hidden=!combat||(!movementClosed&&!marshPending);
   const choice=el('ancients-ranged-choice'),oldChoice=choice.value;
   choice.replaceChildren();
-  const candidates=isTurn&&movementClosed&&!marshPending&&!combat?.plan?(combat.candidates??[]):[];
+  const candidates=availableAncientsCombats(cached);
   for(const [index,candidate] of candidates.entries()){
     const option=document.createElement('option');
     option.value=String(index);
@@ -421,7 +442,12 @@ function renderAncients() {
     choice.appendChild(option);
   }
   if(candidates.length)choice.value=candidates[Number(oldChoice)]?oldChoice||'0':'0';
-  el('ancients-prepare-ranged').disabled=!isTurn||!candidates.length||Boolean(combat?.plan);
+  const chosenAttack=candidates[Number(choice.value)];
+  const attackers=[...new Set(candidates.map(c=>c.attackerId))];
+  const targets=chosenAttack?[...new Set(candidates.filter(c=>c.attackerId===chosenAttack.attackerId).map(c=>c.targetId))]:[];
+  el('ancients-combat-board-hint').textContent=chosenAttack?
+    'Atacante '+chosenAttack.attackerId+'; objetivo '+chosenAttack.targetId+'. Pulsa una unidad propia destacada y después un rival marcado, o cambia la lista. Confirma para preparar el ataque.':'';
+  el('ancients-prepare-ranged').disabled=!chosenAttack;
   const dice=cached.diceLab,pending=dice?.pending,last=dice?.last;
   el('ancients-cancel-ranged').disabled=!isTurn||!combat?.plan||!!pending||!!combat?.plan?.evadeOptions?.length||!!combat?.plan?.battleBack||!!combat?.plan?.bonusClose||!!dice?.firstStrikePending||!!dice?.firstStrikeResumed;
   const plan=combat?.plan;
@@ -624,7 +650,9 @@ function renderAncients() {
   if(svg?.ownerDocument?.createElementNS){
     renderMovementBoard(svg,cached.board??[],ancientsDraft,selectAncientsHex,cached.you,{
       terrain:Array.isArray(cached.terrain)?cached.terrain:[],
-      selectableUnitIds:selectable,
+      selectableUnitIds:movementClosed?attackers:selectable,
+      selectedAttackerId:chosenAttack?.attackerId??null,
+      combatTargetIds:targets,selectedTargetId:chosenAttack?.targetId??null,
       leaders:Array.isArray(cached.leaders)?cached.leaders:[],
       objectiveCells:(cached.victoryObjectives??[]).filter(o=>!o.claimed).flatMap(o=>o.cells),
       geometryId:cached.scenario?.geometry
@@ -632,6 +660,12 @@ function renderAncients() {
   }
 }
 function selectAncientsHex(cell){
+  if(availableAncientsCombats(cached).length){
+    const choice=el('ancients-ranged-choice');
+    const index=ancientsCombatHexChoice(cached,cell,Number(choice.value));
+    if(index>=0){choice.value=String(index);renderAncients();}
+    return;
+  }
   if(cached?.status!=='LAB_ONLY'||cached.diceLab?.victory?.winner||cached.historyLimitReached||cached.turn!==cached.you||
      cached.phase!=='LAB_RESOLUTION_PENDING'||cached.diceLab?.marshPending||(cached.combatLab?.movementClosed&&cached.diceLab?.moveFireMove!=='SECOND')||(cached.effectiveCardInPlay??cached.cardInPlay)==='CLASH_OF_SHIELDS'||cached.diceLab?.darken)return;
   const geometry=getBoardGeometry(cached.scenario?.geometry);
@@ -1201,8 +1235,9 @@ action('ancients-move',()=>{
   return sendAncients(type,{unitId:ancientsDraft.unitId,path});
 });
 action('ancients-finish-movement',()=>sendAncients('FINISH_SECTION_MOVEMENT_LAB'));
+el('ancients-ranged-choice').addEventListener('change',()=>renderAncients());
 action('ancients-prepare-ranged',()=>{
-  const candidate=cached?.combatLab?.candidates?.[Number(el('ancients-ranged-choice').value)];
+  const candidate=availableAncientsCombats(cached)[Number(el('ancients-ranged-choice').value)];
   if(!candidate)throw Error('ACCION_NO_DISPONIBLE');
   return sendAncients(candidate.kind==='CLOSE_PREVIEW'?'PREPARE_SECTION_CLOSE_LAB':'PREPARE_SECTION_RANGED_LAB',{
     attackerId:candidate.attackerId,targetId:candidate.targetId
