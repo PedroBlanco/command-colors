@@ -298,11 +298,50 @@ function ancientsCardHint(id,previous){
   if(id==='COUNTER_ATTACK')return previous?'Reproduce la orden anterior: '+ancientsCardName(previous)+'. El motor aplica el cambio de sección que corresponda.':'No disponible: aún no hay una carta anterior que copiar.';
   return Object.hasOwn(hints,id)?hints[id]:'';
 }
+function ancientsCardFamily(id){
+  if(/^ORDER_[234]_(LEFT|CENTER|RIGHT)$/.test(id??''))return 'Sección';
+  if(id==='FIRST_STRIKE')return 'Reacción';
+  return 'Táctica';
+}
+function ancientsCardPlayable(card,state){
+  return !!card&&(card.definitionId!=='COUNTER_ATTACK'||!!state.previousCardEffect);
+}
+function renderAncientsHand(state){
+  const grid=el('ancients-hand'),count=el('ancients-hand-count');
+  const lab=state?.status==='LAB_ONLY',hand=lab?state.yourHand??[]:[];
+  count.textContent=lab?'Tu mano: '+hand.length+' · adversario: '+(state.opponentCardCount??'—')+
+    (Number.isSafeInteger(state.drawPileCount)?' · mazo: '+state.drawPileCount:''):'';
+  const labels=hand.map(card=>ancientsCardFamily(card.definitionId)+'\n'+ancientsCardName(card.definitionId)+
+    (ancientsCardPlayable(card,state)?'':'\nNo disponible'));
+  const current=Array.from(grid.children);
+  // Preserve focused buttons across refreshes when the hand has not changed.
+  if(current.length!==hand.length||current.some((b,i)=>b.value!==hand[i].instanceId||b.textContent!==labels[i])){
+    grid.replaceChildren();
+    for(const [index,card] of hand.entries()){
+      const button=document.createElement('button');
+      button.type='button';button.value=card.instanceId;
+      button.className='ancients-hand-card '+(ancientsCardFamily(card.definitionId)==='Sección'?'hand-section':ancientsCardFamily(card.definitionId)==='Reacción'?'hand-reaction':'hand-tactical');
+      button.textContent=labels[index];
+      button.addEventListener('click',()=>{
+        if(!Array.from(grid.children).includes(button)||button.disabled||
+           cached?.status!=='LAB_ONLY'||!cached.yourHand?.some(c=>c.instanceId===button.value))return;
+        el('ancients-card').value=button.value;
+        updateAncientsCardChoice(cached);
+      });
+      grid.appendChild(button);
+    }
+  }
+  for(const [i,button] of Array.from(grid.children).entries()){
+    button.disabled=!ancientsCardPlayable(hand[i],state);
+    button.title=ancientsCardHint(hand[i].definitionId,state.previousCardEffect);
+  }
+}
 function updateAncientsCardChoice(state){
   const select=el('ancients-card'),button=el('ancients-play'),hint=el('ancients-card-hint');
   const lab=state?.status==='LAB_ONLY',hand=lab?state.yourHand??[]:[];
   const card=hand.find(c=>c.instanceId===select.value);
-  const playable=!!card&&(card.definitionId!=='COUNTER_ATTACK'||!!state.previousCardEffect);
+  const playable=ancientsCardPlayable(card,state);
+  for(const tile of Array.from(el('ancients-hand').children))tile.setAttribute('aria-pressed',String(!!card&&tile.value===card.instanceId));
   hint.textContent=card?ancientsCardHint(card.definitionId,state.previousCardEffect):'';
   button.disabled=!lab||state.turn!==state.you||state.phase!=='AWAIT_CARD'||!!state.diceLab?.victory?.winner||!!state.historyLimitReached||!playable;
 }
@@ -327,6 +366,7 @@ function renderAncients() {
     ancientsDraft=null;ancientsDraftScope=null;ancientsRetry=null;
     el('ancients-ranged-choice').replaceChildren();
     el('ancients-card').replaceChildren();
+    renderAncientsHand(null);
     updateAncientsCardChoice(null);
     el('ancients-status').textContent=ready
       ? 'Demo de Ancients no iniciada. Requiere activación local expresa.'
@@ -380,11 +420,12 @@ function renderAncients() {
     const option=document.createElement('option');
     option.value=card.instanceId;
     option.textContent=ancientsCardName(card.definitionId);
-    if(card.definitionId==='COUNTER_ATTACK'&&!cached.previousCardEffect)option.disabled=true;
+    option.disabled=!ancientsCardPlayable(card,cached);
     cardSelect.appendChild(option);
   }
-  const playableCards=(cached.yourHand??[]).filter(c=>c.definitionId!=='COUNTER_ATTACK'||cached.previousCardEffect);
+  const playableCards=(cached.yourHand??[]).filter(c=>ancientsCardPlayable(c,cached));
   cardSelect.value=playableCards.some(c=>c.instanceId===chosen)?chosen:playableCards[0]?.instanceId??'';
+  renderAncientsHand(cached);
   updateAncientsCardChoice(cached);
   const unitSelect=el('ancients-units');
   const selected=new Set(Array.from(unitSelect.selectedOptions??[],x=>x.value));

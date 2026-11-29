@@ -22,7 +22,9 @@ async function withBrowser(run,{owner='alice'}={}) {
       async dispatch(event){return await this.handlers.get(event)?.({preventDefault(){}})}});
     return elements.get(id);
   }
-  const document={hidden:false,getElementById:element,createElement:()=>({value:'',textContent:''}),
+  const document={hidden:false,getElementById:element,createElement:()=>({value:'',textContent:'',attributes:{},handlers:new Map(),
+    setAttribute(name,value){this.attributes[name]=value;},addEventListener(name,fn){this.handlers.set(name,fn);},
+    async dispatch(name){return this.handlers.get(name)?.();}}),
     addEventListener(name,fn){handlers.set(name,fn)},async dispatch(name){await handlers.get(name)?.()}};
   const window={addEventListener(name,fn){handlers.set(name,fn)},async dispatch(name){await handlers.get(name)?.()}};
   const state={login:false,lobby:'INVITING',revision:0,deckPhase:null,
@@ -437,9 +439,13 @@ test('browser: explicit loopback Ancients mode uses distinct authenticated route
  assert.match(ctx.element('ancients-status').textContent,/AWAIT_CARD/);
  assert.match(ctx.element('ancients-card').children[0].textContent,/2 unidades o líderes.*izquierda/);
  assert.match(ctx.element('ancients-card-hint').textContent,/sección indicada/);
+ assert.equal(ctx.element('ancients-hand').children.length,1);
+ assert.match(ctx.element('ancients-hand-count').textContent,/Tu mano: 1 · adversario: 2/);
+ assert.equal(ctx.element('ancients-hand').children[0].attributes['aria-pressed'],'true');
  ctx.state.labHand=[{instanceId:'counter',definitionId:'COUNTER_ATTACK'},{instanceId:'card_left_A',definitionId:'ORDER_2_LEFT'}];
  await ctx.element('ancients-refresh').dispatch('click');
  assert.equal(ctx.element('ancients-card').children[0].disabled,true);
+ assert.equal(ctx.element('ancients-hand').children[0].disabled,true);
  assert.equal(ctx.element('ancients-card').value,'card_left_A');
  ctx.element('ancients-card').value='counter';await ctx.element('ancients-card').dispatch('change');
  assert.equal(ctx.element('ancients-play').disabled,true);
@@ -448,7 +454,15 @@ test('browser: explicit loopback Ancients mode uses distinct authenticated route
  await ctx.element('ancients-refresh').dispatch('click');
  assert.equal(ctx.element('ancients-play').disabled,false);
  assert.match(ctx.element('ancients-card-hint').textContent,/3 unidades o líderes.*derecha/);
- ctx.element('ancients-card').value='card_left_A';await ctx.element('ancients-card').dispatch('change');
+ const tiles=ctx.element('ancients-hand').children;
+ assert.equal(tiles[0].disabled,false);
+ assert.equal(tiles[0].attributes['aria-pressed'],'true');
+ await tiles[1].dispatch('click');
+ assert.equal(ctx.element('ancients-card').value,'card_left_A');
+ assert.equal(tiles[1].attributes['aria-pressed'],'true');
+ assert.equal(tiles[0].attributes['aria-pressed'],'false');
+ await ctx.element('ancients-refresh').dispatch('click');
+ assert.equal(ctx.element('ancients-hand').children[1],tiles[1]);
  const init=ctx.requests.find(r=>r.path===`/api/matches/${MATCH}/ancients-lab/initialize`);
  assert.equal(init.method,'POST');
  assert.deepEqual(JSON.parse(init.body),{scenarioId:'open-field-v1'});
@@ -587,4 +601,7 @@ test('browser: history limit and victory block commands, but keep the match read
  await ctx.element('logout').dispatch('click');
  assert.equal(ctx.element('ancients-final').hidden,true);
  assert.equal(ctx.element('ancients-final-scores').children.length,0);
+ assert.equal(ctx.element('ancients-hand').children.length,0);
+ assert.equal(ctx.element('ancients-hand-count').textContent,'');
+ assert.equal(ctx.element('ancients-card-hint').textContent,'');
 }));

@@ -31,6 +31,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f1;border-radius
 #ancients-final{border-color:#53756e;margin:12px 0;background:#f4f8f6}
 #ancients-final h3{margin-top:0}
 #ancients-final li{margin:8px 0}
+#ancients-hand{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));gap:8px;margin:8px 0}
+#ancients-hand-count{font-size:.88rem;color:#405951;margin-bottom:4px}
+.ancients-hand-card{white-space:pre-line;text-align:left;overflow-wrap:anywhere;min-height:86px;margin:0;padding:10px;border-width:2px;border-top-width:7px;line-height:1.35;font-size:.92rem;background:#fff}
+.ancients-hand-card.hand-section{border-top-color:#547b73;background:#f0f7f4}
+.ancients-hand-card.hand-tactical{border-top-color:#886329;background:#f8f2e7}
+.ancients-hand-card.hand-reaction{border-top-color:#694d85;background:#f4eef9}
+.ancients-hand-card[aria-pressed="true"]{outline:2px solid #263840;outline-offset:1px;box-shadow:inset 0 0 0 1px #263840;font-weight:700}
+.ancients-hand-card:focus-visible{outline:3px solid #bd8b29;outline-offset:2px}
 #ancients-units{min-height:95px}
 #ancients-leader-orders{min-height:60px}
 .leader-marker{fill:#512e8a;stroke:#fff;stroke-width:.8px;paint-order:stroke;font-size:14px;font-weight:900}
@@ -141,7 +149,9 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 <p id="ancients-next-action" role="status" aria-live="polite" style="font-weight:700"></p>
 <p id="ancients-banners" role="status" aria-live="polite"></p>
 <p id="ancients-objectives" role="status" aria-live="polite"></p>
-<label>Carta de mando propia<select id="ancients-card"></select></label>
+<p id="ancients-hand-count"></p>
+<div id="ancients-hand" role="group" aria-label="Tu mano de cartas de mando"></div>
+<label>Carta de mando propia (selector alternativo)<select id="ancients-card"></select></label>
 <p id="ancients-card-hint" role="status" aria-live="polite"></p>
 <button id="ancients-play" disabled>Jugar carta de mando</button>
 <label>Unidades propias a ordenar (selección múltiple)
