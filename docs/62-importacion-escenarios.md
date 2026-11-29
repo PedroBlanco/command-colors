@@ -184,3 +184,7 @@ El evento público V33 identifica por separado el bando de la pieza afectada (`s
 ## V34: retirada de elefante con líder adjunto
 
 Interpretación provisional para evitar un combate irresoluble: si el elefante ya lleva un líder, no puede entrar en una casilla con otro líder amigo aislado. Tras la estampida, si no queda ruta completa, ese líder no recibe bajas por bloqueo; se aplican las pérdidas a los demás bloqueadores elegibles y, si no hay ninguno, al elefante por los pasos no cumplidos. Se conservan las comprobaciones y evasiones de líderes existentes. El catálogo crea partidas V34; V1–V33 mantienen sus reglas de replay. Esta excepción no está explicitada en las FAQ y queda pendiente de confirmación reglamentaria. Fuentes: https://www.commandsandcolors.net/ancients/the-game/main/12-retreat.html y https://www.commandsandcolors.net/ancients/the-game/main/faqs/units.html .
+
+## V35: repetir las tiradas físicas rechazadas
+
+En partidas nuevas del catálogo, el servidor rechaza ARCHIVE_SECTION_RANGED_LAB para una tirada física disputada y exige RETRY_SECTION_PHYSICAL_LAB. Se conserva el plan, la reacción defensiva y el derecho de combate, sin aplicar bajas ni consumir el ataque. El botón de archivo ya estaba deshabilitado en esta situación; ahora la regla se aplica también a peticiones directas. V1–V34 conservan su semántica histórica. No se elimina todavía el archivo para casos no soportados.

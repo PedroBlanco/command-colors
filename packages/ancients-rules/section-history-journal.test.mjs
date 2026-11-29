@@ -2394,18 +2394,32 @@ test('scenario exit and ambush: authenticated orders, movement budget, victory a
 });
 
 // V33: same journal semantics for V31/32, correct roll ownership in new setups.
-test('V33/V34 elephant rampage: opponent of each affected piece rolls and replay preserves ownership',()=>{
- for(const attachedElephantRetreat of [false,true]){
+test('V33–V35 elephant rampage: correct roll ownership and mandatory disputed-roll retry',()=>{
+ for(const version of [33,34,35]){
  const c=tacticalCardSetup('ORDER_2_LEFT',true,4);
- Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:attachedElephantRetreat,victoryTargets:{A:9,B:9}});
+ Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:version>=34,enableRequiredPhysicalRetryLab:version>=35,victoryTargets:{A:9,B:9}});
  c.movementUnitTypes.b1='ELEPHANT';
  c.board.units.push({id:'friendA',side:'A',col:4,row:3},{id:'friendB',side:'B',col:5,row:4});
  Object.assign(c.movementUnitTypes,{friendA:'HEAVY_INFANTRY',friendB:'HEAVY_INFANTRY'});
  const {initial,ordered,commands}=rangedLabReady(c);
- assert.equal(initial.diceLab.version,attachedElephantRetreat?34:33);
+ assert.equal(initial.diceLab.version,version);
  let s=ordered;const log=[...commands];
  const run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),r=apply(s,command);assert.equal(r.accepted,true,type+': '+r.code);log.push(command);s=r.nextState;return r.publicEvent;};
  run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_RANGED_LAB',{attackerId:'a1',targetId:'b1'});
+ if(version===35){
+  const plan=structuredClone(s.combatLab.plan);
+  run('DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:['FLAG','SWORDS']});
+  run('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:false},'B');
+  assert.equal(project(s,'A').diceLab.canArchive,false);
+  assert.equal(project(s,'A').diceLab.canRetryPhysical,true);
+  const old=structuredClone(s);
+  assert.equal(apply(s,cmd('ARCHIVE_SECTION_RANGED_LAB',s.revision)).code,'PHYSICAL_RETRY_REQUIRED');
+  assert.deepEqual(s,old);
+  run('RETRY_SECTION_PHYSICAL_LAB');
+  assert.deepEqual(s.combatLab.plan,plan);
+  assert.equal(s.diceLab.pending,null);
+  assert.deepEqual(s.diceLab.resolvedUnitIds,[]);
+ }
  run('DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:['FLAG','SWORDS']});run('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true},'B');
  for(const [target,actor,wrong] of [['friendA','B','A'],['friendB','A','B']]){
   const a=project(s,actor).diceLab.rampage;

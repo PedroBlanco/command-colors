@@ -108,6 +108,7 @@ const explanations=Object.freeze({
   PHYSICAL_REVIEW_REQUIRED:'Es necesaria la conformidad del adversario con la tirada física.',
   PHYSICAL_ROLL_DISPUTED:'El adversario no está de acuerdo con los resultados declarados.',
   RAMPAGE_WRONG_ROLLER:'La estampida contra esa pieza debe resolverla el otro jugador.',
+  PHYSICAL_RETRY_REQUIRED:'La tirada física rechazada debe repetirse; no se puede dar por resuelto el combate.',
   PHYSICAL_RETRY_NOT_AVAILABLE:'Solo quien realizó una tirada física rechazada puede solicitar repetirla.',
   RANGED_ROLL_ALREADY_CAPTURED:'La tirada ya está registrada y no se puede repetir ni cancelar.',
   RANGED_ROLL_REQUIRED:'Registra una tirada antes de intentar aplicar los resultados.',
