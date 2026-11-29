@@ -79,7 +79,7 @@ function scenarioSetup(s){
   if(rules?.reserve&&record(rules.reserve)&&!Object.hasOwn(rules.reserve,'entryTerrainPolicy'))
     rules.reserve.entryTerrainPolicy=RESERVE_ENTRY_TERRAIN_POLICY;
   return {
-    ...createAncientsLoopbackSetup(),enableRampageOwnershipLab:true,
+    ...createAncientsLoopbackSetup(),enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:true,
     scenario:{id:s.id,title:s.title,deckId:s.deckId,
       ...(s.provenance?{geometry:s.geometry,provenance:structuredClone(s.provenance),factions:structuredClone(s.factions)}:{})},
     cardInstances:createAncientsBaseDeck(),startingSide:s.startingSide,

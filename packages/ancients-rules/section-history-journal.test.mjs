@@ -2394,14 +2394,15 @@ test('scenario exit and ambush: authenticated orders, movement budget, victory a
 });
 
 // V33: same journal semantics for V31/32, correct roll ownership in new setups.
-test('V33 elephant rampage: opponent of each affected piece rolls and replay preserves ownership',()=>{
+test('V33/V34 elephant rampage: opponent of each affected piece rolls and replay preserves ownership',()=>{
+ for(const attachedElephantRetreat of [false,true]){
  const c=tacticalCardSetup('ORDER_2_LEFT',true,4);
- Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,victoryTargets:{A:9,B:9}});
+ Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:attachedElephantRetreat,victoryTargets:{A:9,B:9}});
  c.movementUnitTypes.b1='ELEPHANT';
  c.board.units.push({id:'friendA',side:'A',col:4,row:3},{id:'friendB',side:'B',col:5,row:4});
  Object.assign(c.movementUnitTypes,{friendA:'HEAVY_INFANTRY',friendB:'HEAVY_INFANTRY'});
  const {initial,ordered,commands}=rangedLabReady(c);
- assert.equal(initial.diceLab.version,33);
+ assert.equal(initial.diceLab.version,attachedElephantRetreat?34:33);
  let s=ordered;const log=[...commands];
  const run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),r=apply(s,command);assert.equal(r.accepted,true,type+': '+r.code);log.push(command);s=r.nextState;return r.publicEvent;};
  run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_RANGED_LAB',{attackerId:'a1',targetId:'b1'});
@@ -2419,4 +2420,5 @@ test('V33 elephant rampage: opponent of each affected piece rolls and replay pre
  const route=project(s,'B').diceLab.retreat.options[0];assert.ok(route);
  run('RETREAT_SECTION_UNIT_LAB',{path:route.path},'B');
  assert.equal(s.combatLab.plan,null);assert.deepEqual(replay(initial,log),s);
+ }
 });
