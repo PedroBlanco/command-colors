@@ -174,3 +174,7 @@ La lista de campos aceptados por los comandos de Ancients se comparte entre HTTP
 ## Selección de combate sobre el tablero
 
 Durante el combate se destacan las unidades propias que disponen de ataques, el atacante elegido y los objetivos legales de ese atacante (incluidos líderes aislados). Pulsar una pieza cambia la selección local sincronizada con la lista; solo «Preparar ataque» envía el comando. Se utilizan exclusivamente candidatos calculados por el servidor, no se infieren permisos por geometría. La selección se reinicia al cambiar de partida, participante, fase o revisión.
+
+## V33: responsabilidad de las tiradas de estampida
+
+Las nuevas partidas creadas desde el catálogo asignan cada tirada de estampida al adversario del propietario de la pieza afectada, de acuerdo con la sección 12 del reglamento base ([Retreat](https://www.commandsandcolors.net/ancients/the-game/main/12-retreat.html)). El servidor verifica el actor por pieza y la interfaz ofrece únicamente las tiradas que corresponden al participante. El turno y el atacante efectivo no se modifican. Las partidas V1–V32 conservan su semántica y no se migran. Continúa pendiente una interpretación explícita del caso de un elefante con líder adjunto ante otro líder amigo aislado que impide la retirada; no se introduce una resolución inventada.

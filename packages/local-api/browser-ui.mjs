@@ -186,7 +186,10 @@ function ancientsNextAction(state){
   if(d?.blocker==='LEADER_EVASION_PENDING')return step(defender,'Elegir la evasión del líder.');
   if(d?.blocker==='MORALE_CHOICE_PENDING')return step(defender,'Elegir cuántas banderas ignora.');
   if(d?.blocker==='RETREAT_PENDING'){
-    if(d.rampage?.remaining?.length)return step(combatSide,'Resolver las tiradas de estampida.');
+    if(d.rampage?.remaining?.length){
+      const rollers=[...new Set(d.rampage.remaining.map(u=>u.rollBy??combatSide))];
+      return step(rollers.includes(state.you)?state.you:rollers[0],'Resolver las tiradas de estampida contra las piezas del adversario.');
+    }
     if(d.retreat?.options?.length||!d.retreat?.reason)return step(defender,'Elegir la ruta de retirada.');
     return step(combatSide,'Resolver el efecto pendiente de la retirada.');
   }
@@ -579,7 +582,7 @@ function renderAncients() {
   el('ancients-confirm-retreat').disabled=stopped||!dice?.canRetreat;
   el('ancients-retreat-status').textContent=retreat
     ?`Retirada de ${retreat.required} hexágonos por ${retreat.flags} bandera(s). `+
-       (retreat.reason==='ELEPHANT_RAMPAGE_PENDING'?'El atacante debe resolver las tiradas de estampida.':
+       (retreat.reason==='ELEPHANT_RAMPAGE_PENDING'?'Resuelve las tiradas de estampida pendientes según el bando de cada pieza.':
         retreat.reason==='ELEPHANT_LEADER_EFFECTS_PENDING'?'Líder unido al elefante: caso pendiente.':
         retreat.reason==='RAMPAGE_LEADER_EVASION_PENDING'?'Resuelve primero la evasión del líder.':
         retreat.reason==='ELEPHANT_BLOCKER_LEADERS_PENDING'?'Pérdidas de bloqueadores con líderes aún no disponibles.':
@@ -589,11 +592,12 @@ function renderAncients() {
     :last?.retreat?`Retirada aplicada: ${last.retreat.path.length} pasos, ${last.retreat.blocksLost} bloques perdidos.`:'';
   const rampage=dice?.rampage,rampageChoice=el('ancients-rampage-choice'),oldRampage=rampageChoice.value;
   rampageChoice.replaceChildren();
-  for(const u of rampage?.remaining??[]){
+  const rollable=(rampage?.remaining??[]).filter(u=>(u.rollBy??dice.combatSide??cached.turn)===cached.you);
+  for(const u of rollable){
     const option=document.createElement('option');option.value=u.unitId;
     option.textContent=u.unitId+' ('+(u.side===cached.you?'propia':'adversaria')+')';rampageChoice.appendChild(option);
   }
-  if(rampage?.remaining.some(u=>u.unitId===oldRampage))rampageChoice.value=oldRampage;
+  if(rollable.some(u=>u.unitId===oldRampage))rampageChoice.value=oldRampage;
   el('ancients-rampage-controls').hidden=!rampage&&!last?.rampage;
   el('ancients-roll-rampage').disabled=stopped||!rampage?.canRoll;
   const rampageEvasion=rampage?.evasion,rampageRoute=el('ancients-rampage-evasion'),oldRampageRoute=rampageRoute.value;
