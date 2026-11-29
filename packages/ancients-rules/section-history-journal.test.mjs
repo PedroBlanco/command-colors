@@ -63,6 +63,9 @@ test('revisions and phases are mandatory for every historical command',()=>{
 });
 test('server snapshots order positions and cannot be overwritten by client declaration',()=>{
  const state=play(setup()).nextState;
+ const own=project(state,'A'),other=project(state,'B');
+ assert.deepEqual(own.selectionCard,{family:'ORDINARY_SECTION',section:'LEFT',maximumOrders:2,unitIds:['a1'],leaderIds:['a_leader']});
+ assert.equal(other.selectionCard,undefined);
  const result=assign(state);
  assert.equal(result.accepted,true);assert.equal(result.nextState.phase,'LAB_RESOLUTION_PENDING');
  assert.deepEqual(result.nextState.orderSnapshot.pieces,[{id:'a1',kind:'UNIT',side:'A',col:2,row:4}]);

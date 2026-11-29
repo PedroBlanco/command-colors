@@ -363,6 +363,41 @@ function setAncientsBoardScale(mode,resetScroll=false){
   if(resetScroll||mode==='overview'){viewport.scrollLeft=0;viewport.scrollTop=0;}
 }
 
+function ancientsOrderBoardHints(state){
+  if(state?.status!=='LAB_ONLY'||state.turn!==state.you||state.phase!=='ASSIGN_ORDERS'||
+     state.historyLimitReached||state.diceLab?.victory?.winner||!state.selectionCard||state.selectionCard.rallyOptions)return null;
+  const selection=state.selectionCard;
+  const selectedIds=[...Array.from(el('ancients-units').selectedOptions??[],o=>o.value),
+    ...Array.from(el('ancients-leader-orders').selectedOptions??[],o=>o.value)];
+  return {candidateIds:[...selection.unitIds,...selection.leaderIds],selectedIds};
+}
+function toggleAncientsOrderHex(state,cell){
+  const hints=ancientsOrderBoardHints(state);
+  if(!hints)return false;
+  const selection=state.selectionCard;
+  const at=p=>p.side===state.you&&p.col===cell.col&&p.row===cell.row;
+  const unit=(state.board??[]).find(p=>at(p)&&selection.unitIds.includes(p.id));
+  const leader=(state.leaders??[]).find(p=>at(p)&&selection.leaderIds.includes(p.id));
+  // Shared hex: eligible unit first; attached leader uses separate selector.
+  const piece=unit??leader;
+  if(!piece||selection.allRequired)return false;
+  const select=el(unit?'ancients-units':'ancients-leader-orders');
+  const option=Array.from(select.options??[]).find(o=>o.value===piece.id);
+  if(!option||option.disabled)return false;
+  option.selected=!option.selected;
+  return true;
+}
+function renderAncientsOrderSummary(state){
+  const active=state?.status==='LAB_ONLY'&&state.turn===state.you&&state.phase==='ASSIGN_ORDERS'&&!state.historyLimitReached&&!state.diceLab?.victory?.winner;
+  const hint=el('ancients-order-hint'),selection=state?.selectionCard;
+  if(!active){hint.textContent='';return;}
+  const count=Array.from(el('ancients-units').selectedOptions??[]).length+Array.from(el('ancients-leader-orders').selectedOptions??[]).length;
+  hint.textContent='Órdenes seleccionadas: '+count+(Number.isSafeInteger(selection?.maximumOrders)?' / '+selection.maximumOrders:'')+'. '+
+    (selection?.rallyOptions?'Asigna cada dado en el selector de unidades.':selection?.allRequired?'Todas las unidades indicadas son obligatorias.':selection?'Toca una pieza resaltada para seleccionarla o quitarla. Usa el selector de líderes para ordenar por separado un líder adjunto.':'Usa los selectores de unidades y líderes.')+
+    (Number.isSafeInteger(selection?.maximumOrders)&&count>selection.maximumOrders?' Has superado el máximo.':'')+
+    ' El servidor valida la combinación al confirmar.';
+}
+
 function renderAncients() {
   const lab=cached?.status==='LAB_ONLY';
   const ready=lobbyStatus==='READY'&&Boolean(cached?.matchId);
@@ -386,6 +421,8 @@ function renderAncients() {
     renderAncientsHand(null);
     updateAncientsCardChoice(null);
     setAncientsBoardScale('detail',true);
+    el('ancients-units').replaceChildren();el('ancients-leader-orders').replaceChildren();
+    renderAncientsOrderSummary(null);
     el('ancients-status').textContent=ready
       ? 'Demo de Ancients no iniciada. Requiere activación local expresa.'
       : 'No hay partida preparada.';
@@ -406,6 +443,7 @@ function renderAncients() {
   if(ancientsDraftScope!==scope){
     ancientsDraft=null;ancientsRetry=null;ancientsDraftScope=scope;
     el('ancients-ranged-choice').value='';
+    el('ancients-units').replaceChildren();el('ancients-leader-orders').replaceChildren();
     for(let i=1;i<=7;i++)el('ancients-physical-die-'+i).value='';
   }
   el('ancients-status').textContent=
@@ -463,6 +501,7 @@ function renderAncients() {
     option.value=unit.id;
     option.textContent=`${unit.id} (${unit.unitType}${unit.sacredBand?', Banda Sagrada':''}, ${unit.col+1},${unit.row+1})`;
     option.selected=!!selection?.allRequired||selected.has(unit.id);
+    option.disabled=!!selection?.allRequired;
     unitSelect.appendChild(option);
   }
   const leaderOrderSelect=el('ancients-leader-orders');
@@ -477,6 +516,7 @@ function renderAncients() {
     option.selected=chosenLeaders.has(leader.id);
     leaderOrderSelect.appendChild(option);
   }
+  renderAncientsOrderSummary(cached);
   const orderedLeaders=new Set(cached.orderedLeaderIds??[]);
   const movedLeaders=new Set(cached.movedLeaderIds??[]);
   const availableLeaders=(cached.leaders??[]).filter(l=>l.side===cached.you&&
@@ -758,6 +798,7 @@ function renderAncients() {
     renderMovementBoard(svg,cached.board??[],ancientsDraft,selectAncientsHex,cached.you,{
       terrain:Array.isArray(cached.terrain)?cached.terrain:[],
       selectableUnitIds:movementClosed?attackers:selectable,
+      orderHints:ancientsOrderBoardHints(cached),
       selectedAttackerId:chosenAttack?.attackerId??null,
       combatTargetIds:targets,selectedTargetId:chosenAttack?.targetId??null,
       leaders:Array.isArray(cached.leaders)?cached.leaders:[],
@@ -767,6 +808,10 @@ function renderAncients() {
   }
 }
 function selectAncientsHex(cell){
+  if(cached?.phase==='ASSIGN_ORDERS'){
+    if(toggleAncientsOrderHex(cached,cell))renderAncients();
+    return;
+  }
   if(availableAncientsCombats(cached).length){
     const choice=el('ancients-ranged-choice');
     const index=ancientsCombatHexChoice(cached,cell,Number(choice.value));
@@ -1291,6 +1336,9 @@ for(const mode of Object.keys(ancientsBoardScales)){
 }
 setAncientsBoardScale(ancientsBoardScale);
 el('ancients-card').addEventListener('change',()=>updateAncientsCardChoice(cached));
+for(const id of ['ancients-units','ancients-leader-orders'])el(id).addEventListener('change',()=>{
+  if(cached?.status==='LAB_ONLY'&&cached.phase==='ASSIGN_ORDERS'&&cached.turn===cached.you)renderAncients();
+});
 action('ancients-play',()=>sendAncients('PLAY_SECTION_CARD',{
   cardInstanceId:el('ancients-card').value
 }));

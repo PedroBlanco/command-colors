@@ -1234,10 +1234,23 @@ export function replaySectionHistoryLab(initialState,commands){
   return state;
 }
 
+function projectedOrderSelection(state,side){
+  if(state.turn!==side||state.phase!=='ASSIGN_ORDERS')return null;
+  const special=currentSelectionCard(state,side);
+  if(special)return special;
+  const rule=BASE_SECTION_CARD_LIMITS[effectiveSectionCard(state)];
+  if(!rule)return null;
+  const sectors=relativeSectors(state,side);
+  const eligible=p=>p.side===side&&sectors[loc(p)]?.includes(rule.section);
+  return {family:'ORDINARY_SECTION',section:rule.section,maximumOrders:rule.maxOrders,
+    unitIds:state.board.units.filter(eligible).map(p=>p.id),
+    leaderIds:state.board.leaders.filter(eligible).map(p=>p.id)};
+}
+
 export function projectSectionHistoryLab(state,side){
   assertSectionHistoryLab(state);
   if(!SIDES.includes(side))return null;
-  const other=side==='A'?'B':'A';
+  const other=side==='A'?'B':'A',selection=projectedOrderSelection(state,side);
   return Object.freeze({revision:state.revision,you:side,turn:state.turn,
     phase:state.phase, yourHand:copy(state.hands[side]),
     ...(state.scenario?{scenario:copy(state.scenario)}:{}),
@@ -1255,7 +1268,7 @@ export function projectSectionHistoryLab(state,side){
     cardInPlay:state.activeCard?.definitionId??null,
     ...(state.diceLab?.version>=30?{effectiveCardInPlay:effectiveSectionCard(state),previousCardEffect:state.diceLab.counter.previous}:{}),
     ordersStaged:state.orderSnapshot!==null,
-    ...(state.turn===side&&state.phase==='ASSIGN_ORDERS'&&currentSelectionCard(state,side)?{selectionCard:currentSelectionCard(state,side)}:{}),
+    ...(selection?{selectionCard:selection}:{}),
     ...(state.footLab?{
       board:state.board.units.map(u=>({
         id:u.id,side:u.side,col:u.col,row:u.row,

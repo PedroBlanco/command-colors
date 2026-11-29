@@ -72,6 +72,7 @@ async function withBrowser(run,{owner='alice'}={}) {
             state.labOrderedLeaderIds:[],
           movedLeaderIds:[...state.labMovedLeaderIds],
           unitsLockedByLeader:[],terrain:[],
+          ...(state.labPhase==='ASSIGN_ORDERS'&&state.labTurn==='A'?{selectionCard:{family:'ORDINARY_SECTION',section:'LEFT',maximumOrders:2,unitIds:['unitA'],leaderIds:['leaderA']}}:{}),
           ...(state.labHistoryLimit?{historyLimitReached:true}:{}),
           ...(state.labDice?{diceLab:state.labDice}:{}),
           ...(state.labScenario?{scenario:state.labScenario}:{}),
@@ -488,6 +489,9 @@ test('browser: explicit loopback Ancients mode uses distinct authenticated route
  assert.equal(ctx.element('ancients-order').disabled,false);
  const option=ctx.element('ancients-units').children.find(x=>x.value==='unitA');
  option.selected=true;
+ await ctx.element('ancients-units').dispatch('change');
+ assert.match(ctx.element('ancients-order-hint').textContent,/1 \/ 2/);
+ assert.equal(ctx.element('ancients-units').selectedOptions[0].value,'unitA');
  await ctx.element('ancients-order').dispatch('click');
  assert.equal(ctx.state.labPhase,'LAB_RESOLUTION_PENDING');
  assert.equal(ctx.element('ancients-end').disabled,false);

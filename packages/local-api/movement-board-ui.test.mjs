@@ -40,6 +40,12 @@ test('renders exactly 117 accessible interactive hexes with public units only',(
  assert.equal(cell(svg,0,0).attrs.tabindex,'0');
  assert.equal(cell(svg,3,4).children[1].attrs.class,'unit-a');
  assert.equal(JSON.stringify(svg).includes('secret-card'),false);
+ renderMovementBoard(svg,view().board,null,()=>{},'A',{orderHints:{candidateIds:['synthetic-a','synthetic-a2','synthetic-b'],selectedIds:['synthetic-a','synthetic-b']}});
+ assert.ok(cell(svg,3,4).classes.has('hex-order-selected'));
+ assert.equal(cell(svg,3,4).attrs['aria-pressed'],'true');
+ assert.ok(cell(svg,7,4).classes.has('hex-order-candidate'));
+ assert.equal(cell(svg,7,4).attrs['aria-pressed'],'false');
+ assert.equal(cell(svg,5,4).classes.has('hex-order-candidate'),false);
 });
 
 test('keyboard unit selection and click route need explicit confirmation',async()=>{

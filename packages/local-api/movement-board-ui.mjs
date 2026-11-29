@@ -64,7 +64,7 @@ function svgNode(doc, name, attrs = {}) {
 /** Render public cells/units with keyboard and pointer selection. */
 export function renderMovementBoard(svg, board, draft, onSelect, viewer='A',
   {nextCells=[], selectableUnitIds=[], combatTargetIds=[], selectedTargetId=null, selectedAttackerId=null,
-    terrain=[],leaders=[],objectiveCells=[],geometryId}={}) {
+    terrain=[],leaders=[],objectiveCells=[],geometryId,orderHints=null}={}) {
   const geometry=getBoardGeometry(geometryId),boardCells=geometry.allCells();
   const official=geometry.id===OFFICIAL_BOARD_GEOMETRY;
   const width=official?2*OX+12*Math.sqrt(3)*RADIUS:DISPLAY_WIDTH;
@@ -131,6 +131,9 @@ export function renderMovementBoard(svg, board, draft, onSelect, viewer='A',
       !(selectedTargetId===null ||
         (typeof selectedTargetId==='string' && combatTargetIds.includes(selectedTargetId))))
     throw new TypeError('INVALID_MOVEMENT_BOARD_HINTS');
+  const orderIds=ids=>Array.isArray(ids)&&ids.length<=234&&ids.every(id=>typeof id==='string'&&/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(id));
+  if(orderHints!==null&&(!orderIds(orderHints.candidateIds)||!orderIds(orderHints.selectedIds)))throw new TypeError('INVALID_MOVEMENT_BOARD_HINTS');
+  const orderCandidates=new Set(orderHints?.candidateIds??[]),selectedOrders=new Set(orderHints?.selectedIds??[]);
   const combatTargets=new Set(combatTargetIds);
   const nextKeys = new Set(nextCells.map(key));
   const selectable = new Set(selectableUnitIds);
@@ -155,6 +158,9 @@ export function renderMovementBoard(svg, board, draft, onSelect, viewer='A',
     const step = marked.get(key(cell));
     const next = nextKeys.has(key(cell));
     const selectableOwn = unit?.side===viewer && selectable.has(unit.id);
+    const ownPieces=[unit,leader].filter(p=>p?.side===viewer);
+    const orderable=ownPieces.filter(p=>orderCandidates.has(p.id));
+    const ordered=orderable.filter(p=>selectedOrders.has(p.id));
     const targetPiece=unit??leader;
     const rivalTarget=targetPiece?.side!==viewer && combatTargets.has(targetPiece?.id);
     const chosenTarget=rivalTarget && selectedTargetId===targetPiece.id;
@@ -162,13 +168,15 @@ export function renderMovementBoard(svg, board, draft, onSelect, viewer='A',
     const position = display(geometry.pixelCenter(cell,RADIUS,OX,OY));
     const hex = svgNode(doc,'g',{
       role:'button',tabindex:key(cell)===focusKey ? '0' : '-1',
-      'aria-label':`Columna ${cell.col+1}, fila ${cell.row+1}${unit ? `, unidad ${unit.id} del bando ${unit.side}${unitType ? `, ${unitType[1]}` : ''}${unit.sacredBand?', Banda Sagrada':''}${blocks!==null?`, ${blocks} bloques restantes`:''}` : leader ? ', sin unidad' : ', vacía'}${leader ? `, líder ${leader.id} del bando ${leader.side}`:''}${terrainLabel ? `, ${terrainLabel[1]}` : ''}${objectives.has(key(cell))?', objetivo de victoria':''}${origin ? ', origen elegido' : ''}${step ? `, paso ${step}; pulsa para volver a este paso` : ''}${next ? ', siguiente hexágono candidato geométrico' : ''}${selectableOwn ? (selectedAttackerId===null?', propia sin mover':', atacante disponible') : ''}${rivalTarget ? ', objetivo rival disponible' : ''}${chosenTarget ? ', objetivo elegido' : ''}${chosenAttacker?', atacante elegido':''}`,
-      'aria-pressed':String(Boolean(origin || step || chosenAttacker || chosenTarget)),
+      'aria-label':`Columna ${cell.col+1}, fila ${cell.row+1}${unit ? `, unidad ${unit.id} del bando ${unit.side}${unitType ? `, ${unitType[1]}` : ''}${unit.sacredBand?', Banda Sagrada':''}${blocks!==null?`, ${blocks} bloques restantes`:''}` : leader ? ', sin unidad' : ', vacía'}${leader ? `, líder ${leader.id} del bando ${leader.side}`:''}${terrainLabel ? `, ${terrainLabel[1]}` : ''}${objectives.has(key(cell))?', objetivo de victoria':''}${origin ? ', origen elegido' : ''}${step ? `, paso ${step}; pulsa para volver a este paso` : ''}${next ? ', siguiente hexágono candidato geométrico' : ''}${selectableOwn ? (selectedAttackerId===null?', propia sin mover':', atacante disponible') : ''}${rivalTarget ? ', objetivo rival disponible' : ''}${chosenTarget ? ', objetivo elegido' : ''}${chosenAttacker?', atacante elegido':''}${orderable.length?', candidatas a orden: '+orderable.map(p=>p.id).join(', '):''}${ordered.length?', órdenes seleccionadas: '+ordered.map(p=>p.id).join(', '):''}`,
+      'aria-pressed':String(Boolean(origin || step || chosenAttacker || chosenTarget || ordered.length)),
       'data-col':cell.col,'data-row':cell.row
     });
     hex.classList.add('hex-target');
     if (terrainLabel)hex.classList.add(terrainLabel[2]);
     if (selectableOwn) hex.classList.add('hex-selectable');
+    if(orderable.length)hex.classList.add('hex-order-candidate');
+    if(ordered.length)hex.classList.add('hex-order-selected');
     if (chosenAttacker) hex.classList.add('hex-combat-attacker');
     if (rivalTarget) hex.classList.add('hex-combat-selectable');
     if (chosenTarget) hex.classList.add('hex-combat-selected');
