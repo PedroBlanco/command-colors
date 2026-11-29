@@ -13,7 +13,8 @@ async function withBrowser(run,{owner='alice'}={}) {
   const setInterval=(cb,ms)=>{const id=++timerId;intervals.set(id,{cb,ms});return id;};
   const clearInterval=id=>intervals.delete(id);
   function element(id) {
-    if(!elements.has(id))elements.set(id,{value:'',textContent:'',hidden:false,disabled:false,open:false,children:[],handlers:new Map(),
+    if(!elements.has(id))elements.set(id,{value:'',textContent:'',hidden:false,disabled:false,open:false,children:[],handlers:new Map(),attributes:{},
+      setAttribute(name,value){this.attributes[name]=value;},
       get options(){return this.children},
       get selectedOptions(){return this.children.filter(option=>option.selected)},
       addEventListener(event,fn){this.handlers.set(event,fn)},
@@ -356,6 +357,8 @@ test('browser markup: every phase has native details and all unit fields are sel
   assert.match(html,/main\{display:grid;grid-template-columns:minmax\(260px,340px\) minmax\(0,1fr\)/);
   assert.match(html,/aspect-ratio:510 \/ 430/);
   assert.match(html,/viewBox="0 0 510 430"/);
+  for(const mode of ["overview","detail","large"])assert.match(html,new RegExp(`id="ancients-board-${mode}"`));
+  assert.match(html,/ancients-board-viewport[^>]*tabindex="0"/);
 });
 
 
@@ -432,6 +435,20 @@ test('browser: explicit loopback Ancients mode uses distinct authenticated route
  assert.equal(ctx.element('deck-initialize').disabled,true);
  assert.equal(ctx.element('turn').disabled,true);
  assert.equal(ctx.element('ancients-controls').hidden,false);
+ const viewport=ctx.element('ancients-board-viewport'),requestsBeforeScale=ctx.requests.length;
+ assert.equal(viewport.className,'ancients-board-detail');
+ await ctx.element('ancients-board-large').dispatch('click');
+ assert.equal(viewport.className,'ancients-board-large');
+ assert.equal(ctx.element('ancients-board-large').attributes['aria-pressed'],'true');
+ assert.equal(ctx.element('ancients-board-detail').attributes['aria-pressed'],'false');
+ assert.equal(ctx.requests.length,requestsBeforeScale);
+ viewport.scrollLeft=160;
+ await ctx.element('ancients-board-overview').dispatch('click');
+ assert.equal(viewport.scrollLeft,0);
+ assert.equal(viewport.className,'ancients-board-overview');
+ await ctx.element('ancients-board-large').dispatch('click');
+ await ctx.element('ancients-refresh').dispatch('click');
+ assert.equal(viewport.className,'ancients-board-large');
  assert.equal(ctx.feeds[0].closed,true);
  assert.equal(ctx.feeds[1].closed,false);
  assert.equal(ctx.feeds[1].url,`/api/matches/${MATCH}/ancients-lab/updates`);
@@ -604,4 +621,6 @@ test('browser: history limit and victory block commands, but keep the match read
  assert.equal(ctx.element('ancients-hand').children.length,0);
  assert.equal(ctx.element('ancients-hand-count').textContent,'');
  assert.equal(ctx.element('ancients-card-hint').textContent,'');
+ assert.equal(ctx.element('ancients-board-viewport').className,'ancients-board-detail');
+ assert.equal(ctx.element('ancients-board-viewport').scrollLeft,0);
 }));

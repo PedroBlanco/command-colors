@@ -26,8 +26,16 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f1;border-radius
 /* Tablero táctico del laboratorio autenticado, sin recursos oficiales. */
 #movement-viewport{width:100%;overflow:hidden;border:1px solid #a4b5b0;border-radius:8px;background:#e7e8de;overflow-x:auto;touch-action:auto}
 #movement-board{display:block;width:100%;min-width:510px;height:auto;aspect-ratio:510 / 430}
-#ancients-board{display:block;width:100%;min-width:510px;height:auto;aspect-ratio:510 / 430}
-#ancients-board-viewport{overflow-x:auto;border:1px solid #a4b5b0;border-radius:8px;background:#e7e8de}
+#ancients-board{display:block;width:100%;height:auto;max-width:none;aspect-ratio:auto}
+#ancients-board-viewport{max-width:100%;min-width:0;overflow:auto;touch-action:auto;border:1px solid #a4b5b0;border-radius:8px;background:#e7e8de}
+#ancients-board-viewport.ancients-board-overview #ancients-board{min-width:0}
+#ancients-board-viewport.ancients-board-detail #ancients-board{min-width:640px}
+#ancients-board-viewport.ancients-board-large #ancients-board{width:150%;min-width:960px}
+#ancients-board-viewport:focus-visible{outline:3px solid #bd8b29;outline-offset:2px}
+#ancients-board-scale{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+#ancients-board-scale button{flex:1 1 92px;min-height:44px;margin:0;padding:8px}
+#ancients-board-scale button[aria-pressed="true"]{border:2px solid #263840;background:#d6e7df;font-weight:700}
+#ancients-board-scale-hint{font-size:.88rem;margin:6px 0;color:#405951}
 #ancients-final{border-color:#53756e;margin:12px 0;background:#f4f8f6}
 #ancients-final h3{margin-top:0}
 #ancients-final li{margin:8px 0}
@@ -165,7 +173,13 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 <select id="ancients-leader-choice"><option value="">Selecciona un líder</option></select></label>
 <button id="ancients-select-leader" disabled>Trazar ruta del líder</button>
 <p id="ancients-terrain-info">Terrenos de la demostración pendientes de consultar.</p>
-<div id="ancients-board-viewport">
+<div id="ancients-board-scale" role="group" aria-label="Escala del tablero">
+<button id="ancients-board-overview" type="button" aria-pressed="false">General</button>
+<button id="ancients-board-detail" type="button" aria-pressed="true">Detalle</button>
+<button id="ancients-board-large" type="button" aria-pressed="false">Ampliada</button>
+</div>
+<p id="ancients-board-scale-hint" role="status" aria-live="polite"></p>
+<div id="ancients-board-viewport" class="ancients-board-detail" role="region" aria-label="Tablero desplazable" tabindex="0">
 <svg id="ancients-board" role="group" aria-label="Tablero experimental de Ancients" viewBox="0 0 510 430"></svg>
 </div>
 <p id="ancients-route-status" role="status" aria-live="polite">Selecciona una unidad ordenada.</p>
@@ -176,7 +190,7 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 <button id="ancients-finish-movement" disabled>Cerrar movimiento y preparar combate</button>
 <section id="ancients-combat" hidden>
 <h3>Combate experimental (a distancia y cuerpo a cuerpo)</h3>
-<p>El servidor calcula los dados y permite tiradas digitales o físicas. Las físicas requieren revisión del adversario. Se aplican bajas directas y eliminaciones; las comprobaciones de líderes son digitales. La evasión de líderes supervivientes admite rutas sin enemigos y salida por el borde propio. Las retiradas ordinarias incluyen comprobaciones de bajas de líderes, evasión y escape con dados digitales. La estampida incluye líderes adyacentes y evasiones. Se incluyen las bajas de líderes en las retiradas de elefantes; algunas combinaciones de líderes amigos que bloquean el paso siguen pendientes.</p>
+<p>El servidor calcula los dados y permite tiradas digitales o físicas. Las físicas requieren revisión del adversario. Se aplican bajas directas y eliminaciones; las comprobaciones de líderes son digitales. La evasión de líderes supervivientes admite rutas sin enemigos y salida por el borde propio. Las retiradas ordinarias incluyen comprobaciones de bajas de líderes, evasión y escape con dados digitales. La estampida incluye líderes adyacentes y evasiones. Se incluyen las bajas de líderes en las retiradas de elefantes. La combinación de dos líderes amigos durante una retirada tiene una interpretación provisional desde V34.</p>
 <label>Ataque disponible<select id="ancients-ranged-choice"></select></label>
 <button id="ancients-prepare-ranged" disabled>Preparar ataque</button>
 <p id="ancients-combat-status" role="status" aria-live="polite"></p>

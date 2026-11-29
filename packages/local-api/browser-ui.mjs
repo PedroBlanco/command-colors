@@ -346,6 +346,23 @@ function updateAncientsCardChoice(state){
   button.disabled=!lab||state.turn!==state.you||state.phase!=='AWAIT_CARD'||!!state.diceLab?.victory?.winner||!!state.historyLimitReached||!playable;
 }
 
+const ancientsBoardScales=Object.freeze({
+  overview:'Vista general: todo el tablero cabe a lo ancho. Amplía para seleccionar hexágonos pequeños.',
+  detail:'Vista detallada: desplaza el tablero lateralmente si no cabe en la pantalla.',
+  large:'Vista ampliada: desplaza el tablero lateralmente para explorar y seleccionar con más precisión.'
+});
+let ancientsBoardScale='detail';
+function setAncientsBoardScale(mode,resetScroll=false){
+  if(!Object.hasOwn(ancientsBoardScales,mode))return;
+  ancientsBoardScale=mode;
+  const viewport=el('ancients-board-viewport');
+  viewport.className='ancients-board-'+mode;
+  for(const key of Object.keys(ancientsBoardScales))
+    el('ancients-board-'+key).setAttribute('aria-pressed',String(key===mode));
+  el('ancients-board-scale-hint').textContent=ancientsBoardScales[mode];
+  if(resetScroll||mode==='overview'){viewport.scrollLeft=0;viewport.scrollTop=0;}
+}
+
 function renderAncients() {
   const lab=cached?.status==='LAB_ONLY';
   const ready=lobbyStatus==='READY'&&Boolean(cached?.matchId);
@@ -368,6 +385,7 @@ function renderAncients() {
     el('ancients-card').replaceChildren();
     renderAncientsHand(null);
     updateAncientsCardChoice(null);
+    setAncientsBoardScale('detail',true);
     el('ancients-status').textContent=ready
       ? 'Demo de Ancients no iniciada. Requiere activación local expresa.'
       : 'No hay partida preparada.';
@@ -734,6 +752,7 @@ function renderAncients() {
     ?' El líder salió del tablero sin conceder medalla.'
     :' El líder se desplazó a ('+(last.leaderEvasion.path.at(-1).col+1)+','+(last.leaderEvasion.path.at(-1).row+1)+').';
   if(last?.leaderEvasion?.escape?.rolls.length)el('ancients-casualty-status').textContent+=' Tiradas de escape: '+last.leaderEvasion.escape.rolls.map(r=>r.unitId+': '+r.results.map(x=>faceNames[x]??x).join(', ')).join('; ')+'.';
+  // Changing the visual scale never redraws the SVG or alters a movement draft.
   const svg=el('ancients-board');
   if(svg?.ownerDocument?.createElementNS){
     renderMovementBoard(svg,cached.board??[],ancientsDraft,selectAncientsHex,cached.you,{
@@ -1265,6 +1284,12 @@ action('ancients-start',async()=>{
   return privateScope.isCurrent(ticket,id);
 });
 action('ancients-refresh',inspect);
+for(const mode of Object.keys(ancientsBoardScales)){
+  el('ancients-board-'+mode).addEventListener('click',()=>{
+    if(cached?.status==='LAB_ONLY')setAncientsBoardScale(mode);
+  });
+}
+setAncientsBoardScale(ancientsBoardScale);
 el('ancients-card').addEventListener('change',()=>updateAncientsCardChoice(cached));
 action('ancients-play',()=>sendAncients('PLAY_SECTION_CARD',{
   cardInstanceId:el('ancients-card').value
