@@ -2403,10 +2403,10 @@ test('scenario exit and ambush: authenticated orders, movement budget, victory a
 });
 
 // V33: same journal semantics for V31/32, correct roll ownership in new setups.
-test('V33–V35 elephant rampage: correct roll ownership and mandatory disputed-roll retry',()=>{
- for(const version of [33,34,35]){
+test('V33–V35 and V38 elephant rampage: roll ownership, retry and mandatory resolution',()=>{
+ for(const version of [33,34,35,38]){
  const c=tacticalCardSetup('ORDER_2_LEFT',true,4);
- Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:version>=34,enableRequiredPhysicalRetryLab:version>=35,victoryTargets:{A:9,B:9}});
+ Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:version>=34,enableRequiredPhysicalRetryLab:version>=35,enablePreserveMarshRetreatRoutesLab:version>=38,enableRestrictCounterLeadershipFallbackLab:version>=38,enableRequireCompleteCombatLab:version>=38,victoryTargets:{A:9,B:9}});
  c.movementUnitTypes.b1='ELEPHANT';
  c.board.units.push({id:'friendA',side:'A',col:4,row:3},{id:'friendB',side:'B',col:5,row:4});
  Object.assign(c.movementUnitTypes,{friendA:'HEAVY_INFANTRY',friendB:'HEAVY_INFANTRY'});
@@ -2415,7 +2415,7 @@ test('V33–V35 elephant rampage: correct roll ownership and mandatory disputed-
  let s=ordered;const log=[...commands];
  const run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),r=apply(s,command);assert.equal(r.accepted,true,type+': '+r.code);log.push(command);s=r.nextState;return r.publicEvent;};
  run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_RANGED_LAB',{attackerId:'a1',targetId:'b1'});
- if(version===35){
+ if(version>=35){
   const plan=structuredClone(s.combatLab.plan);
   run('DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:['FLAG','SWORDS']});
   run('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:false},'B');
@@ -2430,6 +2430,13 @@ test('V33–V35 elephant rampage: correct roll ownership and mandatory disputed-
   assert.deepEqual(s.diceLab.resolvedUnitIds,[]);
  }
  run('DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:['FLAG','SWORDS']});run('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true},'B');
+ if(version>=38){
+  const before=structuredClone(s);
+  assert.equal(project(s,'A').diceLab.canArchive,false);
+  assert.equal(project(s,'B').diceLab.canArchive,false);
+  assert.equal(apply(s,cmd('ARCHIVE_SECTION_RANGED_LAB',s.revision)).code,'COMBAT_RESOLUTION_REQUIRED');
+  assert.deepEqual(s,before);
+ }
  for(const [target,actor,wrong] of [['friendA','B','A'],['friendB','A','B']]){
   const a=project(s,actor).diceLab.rampage;
   assert.equal(a.canRoll,true);assert.equal(a.remaining.find(u=>u.unitId===target).rollBy,actor);
