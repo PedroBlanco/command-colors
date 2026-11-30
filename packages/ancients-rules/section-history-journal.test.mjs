@@ -2341,6 +2341,12 @@ test('scenario exit and ambush: authenticated orders, movement budget, victory a
   assert.ok(exitCells.some(c=>c.col===5&&c.row===0));
   assert.ok(!exitCells.some(c=>c.col===1&&c.row===0));
   assert.deepEqual(project(get(),'B').scenarioExitCells,exitCells);
+  const previews=project(get(),'A').scenarioExitOptions;
+  assert.equal(project(get(),'B').scenarioExitOptions,undefined);
+  assert.deepEqual(previews.map(o=>o.unitId),['a1']);
+  assert.ok(previews[0].paths.some(p=>p.length===1&&p[0].col===5&&p[0].row===0));
+  for(const path of previews[0].paths)assert.equal(apply(get(),cmd('EXIT_SCENARIO_UNIT',get().revision,{unitId:'a1',path})).accepted,true);
+  assert.ok(!previews[0].paths.some(p=>p.length>2));
   for(const path of [null,{},'5,0',42])
    deny('MOVE_SECTION_MOUNTED_PATH_V1',{unitId:'a1',path},'INVALID_MOUNTED_PATH');
   deny('EXIT_SCENARIO_UNIT',{unitId:'a2',path:[]},'INVALID_SCENARIO_EXIT');

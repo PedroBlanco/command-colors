@@ -493,6 +493,14 @@ function renderAncientsDiceResults(state){
   el('ancients-dice-result-title').textContent=status;
 }
 
+function ancientsExitDraftAllowed(state,draft){
+  if(!draft||draft.kind==='LEADER'||state?.scenarioUnitExit?.rule.side!==state.you)return false;
+  if(Array.isArray(state.scenarioExitOptions))return state.scenarioExitOptions.some(o=>o.unitId===draft.unitId&&
+    o.paths.some(path=>path.length===draft.path.length&&path.every((c,i)=>c.col===draft.path[i].col&&c.row===draft.path[i].row)));
+  const end=draft.path.at(-1)??draft.origin;
+  return Array.isArray(state.scenarioExitCells)?state.scenarioExitCells.some(c=>c.col===end.col&&c.row===end.row):end.row===(state.you==='A'?0:8);
+}
+
 function renderAncients() {
   const lab=cached?.status==='LAB_ONLY';
   const ready=lobbyStatus==='READY'&&Boolean(cached?.matchId);
@@ -655,11 +663,12 @@ function renderAncients() {
     }
   }
   const exitButton=el('ancients-exit-unit');
-  if(exitButton){const rule=cached.scenarioUnitExit?.rule,end=ancientsDraft?.path.at(-1)??ancientsDraft?.origin;
+  if(exitButton){const rule=cached.scenarioUnitExit?.rule;
     exitButton.hidden=rule?.side!==cached.you;
-    const authorized=Array.isArray(cached.scenarioExitCells)
-      ?cached.scenarioExitCells.some(c=>c.col===end?.col&&c.row===end?.row)
-      :end?.row===(cached.you==='A'?0:8);
+    const authorized=ancientsExitDraftAllowed(cached,ancientsDraft);
+    el('ancients-exit-options-hint').textContent=rule?.side===cached.you&&Array.isArray(cached.scenarioExitOptions)&&isTurn&&cached.phase==='LAB_RESOLUTION_PENDING'&&!movementLocked
+      ?cached.scenarioExitOptions.length+' unidades con una ruta de salida disponible. '+(authorized?'La ruta seleccionada permite salir del tablero.':'La salida consume un paso adicional de movimiento.'):'';
+
     exitButton.disabled=!isTurn||movementLocked||noMove||cached.phase!=='LAB_RESOLUTION_PENDING'||!ancientsDraft||ancientsDraft.kind==='LEADER'||!authorized;
     exitButton.textContent='Salir por borde enemigo (+'+(rule?.banners??1)+' med.)';
   }
@@ -1464,9 +1473,7 @@ if(el('ancients-reserve-deploy'))action('ancients-reserve-deploy',()=>{
 });
 if(el('ancients-exit-unit'))action('ancients-exit-unit',()=>{
   if(!ancientsDraft||ancientsDraft.kind==='LEADER'||ancientsDraft.revision!==cached?.revision)throw Error('BORRADOR_DESACTUALIZADO');
-  const end=ancientsDraft.path.at(-1)??ancientsDraft.origin;
-  if(cached.scenarioUnitExit?.rule.side!==cached.you||
-     (Array.isArray(cached.scenarioExitCells)&&!cached.scenarioExitCells.some(c=>c.col===end.col&&c.row===end.row)))throw Error('INVALID_SCENARIO_EXIT');
+  if(!ancientsExitDraftAllowed(cached,ancientsDraft))throw Error('INVALID_SCENARIO_EXIT');
   return sendAncients('EXIT_SCENARIO_UNIT',{unitId:ancientsDraft.unitId,path:ancientsDraft.path.map(p=>({col:p.col,row:p.row}))});
 });
 action('ancients-select-leader',async()=>{

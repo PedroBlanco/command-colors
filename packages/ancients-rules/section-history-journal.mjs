@@ -344,6 +344,44 @@ function scenarioPath(state,piece,path,steps,exit=false){
   return true;
 }
 
+// Shared screen for the authoritative exit command and its private preview.
+function scenarioExitError(state,side,piece,path){
+  if(!piece||piece.side!==side||state.phase!=='LAB_RESOLUTION_PENDING'||(state.combatLab.movementClosed&&state.diceLab?.moveFireMove!=='SECOND')||
+     !state.orderSnapshot.pieces.some(p=>p.kind==='UNIT'&&p.id===piece.id)||state.footLab.movedUnitIds.includes(piece.id)||state.leaderLab.joinedUnitIds.includes(piece.id)||
+     ['CLASH_OF_SHIELDS','DARKEN_THE_SKY'].includes(effectiveSectionCard(state))||!Array.isArray(path)||
+     !exitRule(state,side,path.at(-1)??piece)||!scenarioPath(state,piece,path,path.length+1,true))return 'INVALID_SCENARIO_EXIT';
+  const leader=state.board.leaders.find(l=>l.side===side&&loc(l)===loc(piece));
+  if(leader&&state.leaderLab.movedLeaderIds.includes(leader.id))return 'UNIT_LOCKED_BY_LEADER_MOVE';
+  return null;
+}
+function scenarioExitOptions(state,side){
+  if(state.scenarioRules?.unitExit?.rule.side!==side||state.turn!==side||state.phase!=='LAB_RESOLUTION_PENDING'||
+     sectionVictory(state)?.winner||state.revision>=sectionHistoryCommandLimit(state)||
+     state.diceLab?.marshPending||state.diceLab?.firstStrike?.window||state.diceLab?.last?.battleBackPending||
+     state.diceLab?.last?.momentum?.pending||state.diceLab?.last?.momentum?.bonusPending||
+     (state.combatLab.movementClosed&&state.diceLab?.moveFireMove!=='SECOND')||
+     ['CLASH_OF_SHIELDS','DARKEN_THE_SKY'].includes(effectiveSectionCard(state)))return [];
+  const geometry=geometryOf(state),cells=geometry.allCells().filter(c=>exitRule(state,side,c));
+  const options=[];
+  for(const piece of state.board.units){
+    if(piece.side!==side||!state.orderSnapshot.pieces.some(p=>p.kind==='UNIT'&&p.id===piece.id)||
+       state.footLab.movedUnitIds.includes(piece.id)||state.leaderLab.joinedUnitIds.includes(piece.id))continue;
+    const paths=[],max=3; // At most four movement steps, including the final off-board step.
+    function visit(cell,path,seen){
+      if(!cells.some(c=>geometry.distance(c,cell)<=max-path.length))return;
+      if(!scenarioExitError(state,side,piece,path))paths.push(path);
+      if(path.length===max)return;
+      for(const to of geometry.neighbors(cell)){
+        const key=loc(to);
+        if(!seen.has(key))visit(to,[...path,{col:to.col,row:to.row}],new Set([...seen,key]));
+      }
+    }
+    visit(piece,[],new Set([loc(piece)]));
+    if(paths.length)options.push({unitId:piece.id,paths});
+  }
+  return options;
+}
+
 // V18 extends the existing foot command; V22/V23 reuse it for card effects.
 function previewSpecialFootMove(state,command){
   const piece=state.board.units.find(u=>u.id===command.unitId);
@@ -824,12 +862,9 @@ export function applySectionHistoryLabCommand(state,command={}){
     publicEvent={kind:'SCENARIO_RESERVE_MOVED',side,unitId:piece.id,path:copy(path),to:copy(to)};
   }else if(command.type==='EXIT_SCENARIO_UNIT'){
     const piece=state.board.units.find(u=>u.id===command.unitId&&u.side===side),path=command.path;
-    if(!piece||state.phase!=='LAB_RESOLUTION_PENDING'||(state.combatLab.movementClosed&&state.diceLab?.moveFireMove!=='SECOND')||
-       !state.orderSnapshot.pieces.some(p=>p.kind==='UNIT'&&p.id===piece.id)||state.footLab.movedUnitIds.includes(piece.id)||state.leaderLab.joinedUnitIds.includes(piece.id)||
-       ['CLASH_OF_SHIELDS','DARKEN_THE_SKY'].includes(effectiveSectionCard(state))||!Array.isArray(path)||
-       !exitRule(state,side,path.at(-1)??piece)||!scenarioPath(state,piece,path,path.length+1,true))return reject('INVALID_SCENARIO_EXIT');
+    const exitError=scenarioExitError(state,side,piece,path);
+    if(exitError)return reject(exitError);
     const leader=state.board.leaders.find(l=>l.side===side&&loc(l)===loc(piece));
-    if(leader&&state.leaderLab.movedLeaderIds.includes(leader.id))return reject('UNIT_LOCKED_BY_LEADER_MOVE');
     next.board.units=next.board.units.filter(u=>u.id!==piece.id);delete next.footLab.unitTypes[piece.id];delete next.diceLab.blocks[piece.id];
     if(leader)next.board.leaders=next.board.leaders.filter(l=>l.id!==leader.id);
     next.scenarioRules.unitExit.exited.push(piece.id);
@@ -1256,7 +1291,8 @@ export function projectSectionHistoryLab(state,side){
     ...(state.scenario?{scenario:copy(state.scenario)}:{}),
     ...(state.victoryObjectives?{victoryObjectives:projectScenarioObjectives(state)}:{}),
     ...(state.scenarioRules?.unitExit?{scenarioUnitExit:copy(state.scenarioRules.unitExit),
-      scenarioExitCells:geometryOf(state).allCells().filter(c=>exitRule(state,state.scenarioRules.unitExit.rule.side,c))}:{}),
+      scenarioExitCells:geometryOf(state).allCells().filter(c=>exitRule(state,state.scenarioRules.unitExit.rule.side,c)),
+      ...(state.scenarioRules.unitExit.rule.side===side?{scenarioExitOptions:scenarioExitOptions(state,side)}:{})}:{}),
     ...(ambushOptions(state,side)?{scenarioReserveOptions:ambushOptions(state,side)}:{}),
     ...(state.scenarioRules?.reserve?{scenarioReserveMovableIds:state.board.units.filter(u=>u.side===side&&reserveCanContinue(state,u.id)).map(u=>u.id)}:{}),
     ...(state.scenarioRules?.leaderLoss?{scenarioLeaderLoss:copy(state.scenarioRules.leaderLoss)}:{}),

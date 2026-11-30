@@ -188,3 +188,7 @@ Interpretación provisional para evitar un combate irresoluble: si el elefante y
 ## V35: repetir las tiradas físicas rechazadas
 
 En partidas nuevas del catálogo, el servidor rechaza ARCHIVE_SECTION_RANGED_LAB para una tirada física disputada y exige RETRY_SECTION_PHYSICAL_LAB. Se conserva el plan, la reacción defensiva y el derecho de combate, sin aplicar bajas ni consumir el ataque. El botón de archivo ya estaba deshabilitado en esta situación; ahora la regla se aplica también a peticiones directas. V1–V34 conservan su semántica histórica. No se elimina todavía el archivo para casos no soportados.
+
+### Revisión de Castulo y Trebbia: opciones de salida
+
+Las fichas publicadas de ambos escenarios confirman las condiciones generales de victoria y despliegue. No se ha encontrado una aclaración concluyente sobre la pérdida de Escipión por evacuación, la salida durante Momentum ni el uso de Counter Attack para desplegar a Magón; se mantienen las interpretaciones provisionales anteriores. La vista privada de la partida ahora incluye `scenarioExitOptions` para el bando de la regla: rutas candidatas completas calculadas con el mismo control de sector, orden, movimiento, terreno y líder que el comando `EXIT_SCENARIO_UNIT`. El paso fuera del tablero cuenta en el presupuesto. El cliente compara la ruta íntegra, no solo el hexágono final. No cambia la aceptación de comandos ni el formato del diario. No se han vuelto a importar los escenarios comerciales.
