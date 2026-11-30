@@ -425,6 +425,30 @@ function renderAncientsActivity(state,moveIds=[],leaderMoveIds=[],attackIds=[]){
   return hints;
 }
 
+// Presentation only; existing command permissions remain authoritative.
+// Defensive decisions do not belong exclusively to the turn owner.
+function renderAncientsPhaseControls(state,{mayRoll=false,canMove=false,hasLeaderMove=false,hasAttacks=false}={}){
+  const active=state?.status==='LAB_ONLY'&&!state.historyLimitReached&&!state.diceLab?.victory?.winner;
+  const own=active&&state.turn===state.you;
+  const resolution=own&&state.phase==='LAB_RESOLUTION_PENDING';
+  const review=state?.diceLab?.pending?.review==='AWAITING_OPPONENT';
+  const show=(id,value)=>{el(id).hidden=!value;};
+  show('ancients-play',own&&state.phase==='AWAIT_CARD');
+  show('ancients-order-controls',own&&state.phase==='ASSIGN_ORDERS');
+  show('ancients-leader-move-controls',resolution&&canMove&&hasLeaderMove);
+  show('ancients-route-controls',resolution&&canMove);
+  show('ancients-route-status',resolution&&canMove);
+  show('ancients-finish-movement',resolution&&!el('ancients-finish-movement').disabled);
+  show('ancients-end',resolution);
+  show('ancients-attack-controls',active&&hasAttacks);
+  show('ancients-combat-board-hint',active&&hasAttacks);
+  show('ancients-roll-controls',active&&mayRoll);
+  show('ancients-accept-physical',active&&review);
+  show('ancients-dispute-physical',active&&review);
+  for(const id of ['ancients-cancel-ranged','ancients-roll-leader','ancients-finalize-ranged','ancients-archive-ranged'])
+    show(id,active&&!el(id).disabled);
+}
+
 function renderAncients() {
   const lab=cached?.status==='LAB_ONLY';
   const ready=lobbyStatus==='READY'&&Boolean(cached?.matchId);
@@ -451,6 +475,7 @@ function renderAncients() {
     el('ancients-units').replaceChildren();el('ancients-leader-orders').replaceChildren();
     renderAncientsOrderSummary(null);
     renderAncientsActivity(null);
+    renderAncientsPhaseControls(null);
     el('ancients-status').textContent=ready
       ? 'Demo de Ancients no iniciada. Requiere activación local expresa.'
       : 'No hay partida preparada.';
@@ -820,6 +845,8 @@ function renderAncients() {
     ?' El líder salió del tablero sin conceder medalla.'
     :' El líder se desplazó a ('+(last.leaderEvasion.path.at(-1).col+1)+','+(last.leaderEvasion.path.at(-1).row+1)+').';
   if(last?.leaderEvasion?.escape?.rolls.length)el('ancients-casualty-status').textContent+=' Tiradas de escape: '+last.leaderEvasion.escape.rolls.map(r=>r.unitId+': '+r.results.map(x=>faceNames[x]??x).join(', ')).join('; ')+'.';
+  renderAncientsPhaseControls(cached,{mayRoll,canMove:!movementLocked&&!noMove,
+    hasLeaderMove:availableLeaders.length>0,hasAttacks:candidates.length>0});
   const activityHints=renderAncientsActivity(cached,selectable,
     movementLocked||noMove||!isTurn?[]:availableLeaders.map(l=>l.id),attackers);
   // Changing the visual scale never redraws the SVG or alters a movement draft.

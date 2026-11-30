@@ -454,6 +454,9 @@ test('browser: explicit loopback Ancients mode uses distinct authenticated route
  assert.equal(ctx.feeds[1].closed,false);
  assert.equal(ctx.feeds[1].url,`/api/matches/${MATCH}/ancients-lab/updates`);
  assert.equal(ctx.element('ancients-play').disabled,false);
+ assert.equal(ctx.element('ancients-play').hidden,false);
+ assert.equal(ctx.element('ancients-order-controls').hidden,true);
+ assert.equal(ctx.element('ancients-route-controls').hidden,true);
  assert.match(ctx.element('ancients-status').textContent,/AWAIT_CARD/);
  assert.match(ctx.element('ancients-card').children[0].textContent,/2 unidades o líderes.*izquierda/);
  assert.match(ctx.element('ancients-card-hint').textContent,/sección indicada/);
@@ -487,6 +490,8 @@ test('browser: explicit loopback Ancients mode uses distinct authenticated route
  await ctx.element('ancients-play').dispatch('click');
  assert.equal(ctx.state.labPhase,'ASSIGN_ORDERS');
  assert.equal(ctx.element('ancients-order').disabled,false);
+ assert.equal(ctx.element('ancients-order-controls').hidden,false);
+ assert.equal(ctx.element('ancients-play').hidden,true);
  const option=ctx.element('ancients-units').children.find(x=>x.value==='unitA');
  option.selected=true;
  await ctx.element('ancients-units').dispatch('change');
@@ -495,6 +500,8 @@ test('browser: explicit loopback Ancients mode uses distinct authenticated route
  await ctx.element('ancients-order').dispatch('click');
  assert.equal(ctx.state.labPhase,'LAB_RESOLUTION_PENDING');
  assert.equal(ctx.element('ancients-end').disabled,false);
+ assert.equal(ctx.element('ancients-order-controls').hidden,true);
+ assert.equal(ctx.element('ancients-route-controls').hidden,false);
  assert.equal(ctx.element('ancients-activity-legend').hidden,false);
  assert.match(ctx.element('ancients-activity-summary').textContent,/Piezas ordenadas: 1.*Candidatas a mover: 1/);
  const labCommands=ctx.requests.filter(r=>r.path===
@@ -558,6 +565,9 @@ test('browser: ranged plan uses server candidates, locks movement and displays d
  await ctx.element('ancients-refresh').dispatch('click');
  assert.equal(ctx.element('ancients-combat').hidden,false);
  assert.equal(ctx.element('ancients-dice-controls').hidden,false);
+ assert.equal(ctx.element('ancients-roll-controls').hidden,true);
+ assert.equal(ctx.element('ancients-route-controls').hidden,true);
+ assert.equal(ctx.element('ancients-evasion-controls').hidden,false);
  assert.equal(ctx.element('ancients-evade-leader').disabled,false);
  assert.equal(ctx.element('ancients-finish-movement').disabled,true);
  assert.equal(ctx.element('ancients-move').disabled,true);

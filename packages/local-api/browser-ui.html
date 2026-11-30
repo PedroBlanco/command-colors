@@ -166,17 +166,21 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 <label>Carta de mando propia (selector alternativo)<select id="ancients-card"></select></label>
 <p id="ancients-card-hint" role="status" aria-live="polite"></p>
 <button id="ancients-play" disabled>Jugar carta de mando</button>
+<div id="ancients-order-controls" hidden>
 <label>Unidades propias a ordenar (selección múltiple)
 <select id="ancients-units" multiple size="6"></select></label>
 <label>Líderes propios que reciben orden (independiente de la unidad)
 <select id="ancients-leader-orders" multiple size="3"></select></label>
 <p id="ancients-order-hint" role="status" aria-live="polite"></p>
 <button id="ancients-order" disabled>Asignar órdenes</button>
+</div>
 <fieldset id="ancients-reserve-controls" hidden><legend>Entrada de refuerzos</legend><p id="ancients-reserve-info"></p><label>Sector <select id="ancients-reserve-section"></select></label><label>Columnas de las tres unidades (separadas por comas, desde 1) <input id="ancients-reserve-columns" type="text" maxlength="24"></label><label>Unidad con el líder <select id="ancients-reserve-leader"></select></label><button id="ancients-reserve-deploy" type="button">Desplegar refuerzos</button><p id="ancients-reserve-feedback" role="status"></p></fieldset>
-<p>Selecciona una unidad ordenada en el tablero o elige un líder ordenado. Después, traza la ruta por hexágonos contiguos. El servidor decide si es válida. Un líder unido a una unidad puede desplazarse con ella sin recibir una orden independiente; moverlo por separado sí exige orden.</p>
+<div id="ancients-leader-move-controls" hidden>
+<p>Un líder adjunto puede desplazarse con su unidad. Para moverlo por separado necesita una orden independiente.</p>
 <label>Líder ordenado para movimiento independiente
 <select id="ancients-leader-choice"><option value="">Selecciona un líder</option></select></label>
 <button id="ancients-select-leader" disabled>Trazar ruta del líder</button>
+</div>
 <p id="ancients-terrain-info">Terrenos de la demostración pendientes de consultar.</p>
 <div id="ancients-board-scale" role="group" aria-label="Escala del tablero">
 <button id="ancients-board-overview" type="button" aria-pressed="false">General</button>
@@ -191,15 +195,19 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 <p id="ancients-activity-legend" hidden><strong>O</strong> orden recibida · <strong>M</strong> movimiento registrado en la fase · <strong>C</strong> combate consumido · <strong>C2</strong> doble disparo completado. Las marcas se combinan; el contorno señala las acciones candidatas, no una autorización.</p>
 <p id="ancients-route-status" role="status" aria-live="polite">Selecciona una unidad ordenada.</p>
 <p id="ancients-combat-board-hint" role="status" aria-live="polite"></p>
+<div id="ancients-route-controls" hidden>
 <button id="ancients-clear-path" disabled>Borrar ruta</button>
 <button id="ancients-move" disabled>Confirmar ruta</button>
 <button id="ancients-exit-unit" type="button" hidden disabled>Salir por borde enemigo (+medalla)</button><p id="ancients-exit-feedback" role="status"></p>
+</div>
 <button id="ancients-finish-movement" disabled>Cerrar movimiento y preparar combate</button>
 <section id="ancients-combat" hidden>
 <h3>Combate experimental (a distancia y cuerpo a cuerpo)</h3>
-<p>El servidor calcula los dados y permite tiradas digitales o físicas. Las físicas requieren revisión del adversario. Se aplican bajas directas y eliminaciones; las comprobaciones de líderes son digitales. La evasión de líderes supervivientes admite rutas sin enemigos y salida por el borde propio. Las retiradas ordinarias incluyen comprobaciones de bajas de líderes, evasión y escape con dados digitales. La estampida incluye líderes adyacentes y evasiones. Se incluyen las bajas de líderes en las retiradas de elefantes. La combinación de dos líderes amigos durante una retirada tiene una interpretación provisional desde V34.</p>
+<p>El servidor calcula los dados y aplica los resultados. Las tiradas físicas requieren confirmación del adversario. La retirada de elefantes bloqueada por otro líder amigo tiene una interpretación provisional desde V34.</p>
+<div id="ancients-attack-controls" hidden>
 <label>Ataque disponible<select id="ancients-ranged-choice"></select></label>
 <button id="ancients-prepare-ranged" disabled>Preparar ataque</button>
+</div>
 <p id="ancients-combat-status" role="status" aria-live="polite"></p>
 <p id="ancients-combat-feedback" role="status" aria-live="polite"></p>
 <button id="ancients-cancel-ranged" disabled>Descartar preparación</button>
@@ -209,6 +217,7 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 <button id="ancients-confirm-unit-evade" disabled>Confirmar decisión</button>
 </div>
 <div id="ancients-dice-controls" hidden>
+<div id="ancients-roll-controls" hidden>
 <button id="ancients-roll-digital" disabled>Tirar dados digitales</button>
 <label>Resultados físicos (un símbolo por dado)
 <select id="ancients-physical-die-1"><option value="">Seleccionar</option><option value="LIGHT">Ligera</option><option value="MEDIUM">Media</option><option value="HEAVY">Pesada</option><option value="LEADER">Líder</option><option value="FLAG">Bandera</option><option value="SWORDS">Espadas</option></select></label>
@@ -225,8 +234,9 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 <label id="ancients-physical-die-7-label" hidden>Dado 7
 <select id="ancients-physical-die-7"><option value="">Seleccionar</option><option value="LIGHT">Ligera</option><option value="MEDIUM">Media</option><option value="HEAVY">Pesada</option><option value="LEADER">Líder</option><option value="FLAG">Bandera</option><option value="SWORDS">Espadas</option></select></label>
 <div id="ancients-elephant-reroll-controls" hidden><label>Repeticiones de espadas (en orden: LIGHT, MEDIUM, HEAVY, LEADER, FLAG, SWORDS)<input id="ancients-elephant-rerolls" type="text" autocomplete="off"></label></div>
-<div id="ancients-elephant-red-controls" hidden><p>El defensor puede ignorar un impacto rojo de caballería.</p><button id="ancients-elephant-red-ignore" disabled>Ignorar impacto rojo</button><button id="ancients-elephant-red-accept" disabled>Aceptar impacto rojo</button></div>
 <button id="ancients-declare-physical" disabled>Registrar tirada física</button>
+</div>
+<div id="ancients-elephant-red-controls" hidden><p>El defensor puede ignorar un impacto rojo de caballería.</p><button id="ancients-elephant-red-ignore" disabled>Ignorar impacto rojo</button><button id="ancients-elephant-red-accept" disabled>Aceptar impacto rojo</button></div>
 <p id="ancients-dice-status" role="status" aria-live="polite"></p>
 <button id="ancients-accept-physical" disabled>Confirmar resultados físicos</button>
 <button id="ancients-dispute-physical" disabled>Discrepar de los resultados físicos</button>
