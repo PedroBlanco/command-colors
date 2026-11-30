@@ -2015,6 +2015,12 @@ test('marsh terrain: ordered mounted move, deterministic loss and leader checks,
     assert.equal(apply(s,cmd('FINISH_SECTION_MOVEMENT_LAB',s.revision)).code,'MARSH_LEADER_EVASION_PENDING');
     const view=project(s,'A').diceLab,option=view.leaderEvasionOptions.find(o=>!o.trapped&&!o.risks.length);
     assert.ok(view.canEvadeLeader&&option);
+    for(const side of ['A','B']){
+      const privateView=project(s,side);
+      assert.deepEqual(privateView.combatLab.candidates,[]);
+      for(const key of ['canAcceptFirstStrike','canDeclineFirstStrike','canAcceptBattleBack','canDeclineBattleBack','canDeclineBonusClose','canFinalize','canArchive','canReview','canRetryPhysical','canChooseMomentum','canRetreat'])assert.equal(privateView.diceLab[key],false,key);
+      assert.equal(privateView.diceLab.canEvadeLeader,side==='A');
+    }
     const evade=cmd('EVADE_SECTION_LEADER_LAB',s.revision,{path:option.path,exit:option.exit});
     const escaped=apply(s,evade);assert.equal(escaped.accepted,true,escaped.code);log.push(evade);s=escaped.nextState;
     assert.equal(s.diceLab.marshPending,null);

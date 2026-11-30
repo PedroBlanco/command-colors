@@ -1,25 +1,48 @@
 # Matriz de cobertura — Ancients básico
 
-Estado: inventario preliminar. **Ninguna regla figura como implementada.** Fijar edición y erratas antes de aprobar interpretación normativa.
+Estado a 30/11/2026 — candidato V38 de la PR #188, commit `add968ac3ad707f622303602cfe5766f1137c538`. **Implementado** significa que existe lógica ejecutable en el diario de sección; no significa validado normativamente, fusionado ni certificado para producción. La matriz histórica inferior se conserva como evidencia de incrementos anteriores.
 
-| ID | Familia | Iteración objetivo |
-| --- | --- | --- |
-| R-01 | Topología 13×9, distancia, adyacencia y sectores compartidos | 1 |
-| R-02 | Escenarios, despliegue, iniciativa, tamaño de mano y victoria | 2 / 7 |
-| R-03 | Mazo y cartas de mando: robar, descartar, efectos y agotamiento | 3 / 6 |
-| R-04 | Órdenes y elegibilidad de unidades/líderes | 3 / 4 |
-| R-05 | Movimiento por unidad, líderes, ocupación y terreno | 4 / 6 |
-| R-06 | Combate a distancia, alcance, línea de visión y resultados | 5 / 6 |
-| R-07 | Cuerpo a cuerpo, dados, golpes y efectos | 5 / 6 |
-| R-08 | Retiradas, evasión, banderas y decisiones del defensor | 6 |
-| R-09 | Líderes: vinculación, bonificaciones y bajas | 6 |
-| R-10 | Elefantes, carros y casos particulares | 6 |
-| R-11 | Terrenos, obstáculos y modificadores | 6 |
-| R-12 | Avances, combates adicionales y excepciones | 6 |
-| R-13 | Orden de resolución y subprocesos de combate | 5 / 6 |
-| R-14 | Victoria y reglas especiales de escenario | 7 |
-| R-15 | Todas las cartas del juego básico | 6 / 7 |
-| R-16 | Erratas y clarificaciones adoptadas | 7 |
+| ID | Familia | Estado en V38 | Validación / carencia |
+| --- | --- | --- | --- |
+| R-01 | Geometría y sectores | Geometría oficial de 113 celdas, perspectiva relativa, fronteras compartidas; geometría histórica conservada | Regresión y cotejo de orientación |
+| R-02 | Escenarios | Importador versionado, despliegue, iniciativa y manos | 15 escenarios preparados fuera de Git; importación conjunta no verificada |
+| R-03 | Mazo y manos | Conservación de ejemplares, barajado, robo, descarte, reciclaje determinista | Regresión con mazo agotado y reacciones |
+| R-04 | Órdenes | Cartas ordinarias y especiales, selección de unidades y líderes, conectividad y asignación | Combinaciones de liderazgo, fronteras y fallback |
+| R-05 | Movimiento | Unidades a pie, montadas, líderes, restricciones y terreno | Contraste de casos límite y movimiento especial |
+| R-06 | Disparo | Alcance, visión, dados físicos/digitales, revisión, aplicación de bajas | Regresión de terreno y cartas |
+| R-07 | Cuerpo a cuerpo | Ataque, símbolos, impactos, pérdidas y respuesta | Casos combinados pendientes de validación |
+| R-08 | Retiradas y evasiones | Moral, rutas, bloqueos, marismas y escape de líderes | Rendimiento y alcanzabilidad en mapas extremos |
+| R-09 | Líderes | Asociación, apoyo, comprobaciones, bajas, escape y movimiento independiente | Combinaciones con terreno y reacciones |
+| R-10 | Unidades especiales | Elefantes, estampida, carros y máquinas de guerra | Bloqueo de elefante con dos líderes: interpretación provisional |
+| R-11 | Terreno | Restricciones, modificadores, fortificaciones y marismas | Validación por tipo de terreno y combinación |
+| R-12 | Ímpetu y combate adicional | Avance, combate adicional y segundo avance; límites | Interacción con Primer golpe, marismas y objetivos |
+| R-13 | Resolución | Secuencia de decisiones, actor autenticado, revisión y repetición física; V38 impide archivo sin efectos | No demostrada la ausencia de estados sin salida |
+| R-14 | Victoria y escenario | Medallas, objetivos, líder decisivo, crecimiento de mano, reservas y salida | Trebbia y Castulo: interpretaciones provisionales; escenarios reales sin validar |
+| R-15 | Cartas básicas | Definiciones y efectos implementados en el diario, incluidas Contraataque y Primer golpe | Cotejo de edición física y FAQ; no certificación de todas las combinaciones |
+| R-16 | Erratas y aclaraciones | Correcciones versionadas, decisiones documentadas | Falta revisión normativa completa y cierre de interpretaciones provisionales |
+
+### Condiciones de salida del laboratorio
+
+- Regresión nativa del árbol candidato y del diario histórico (incluida SQLite/HTTP/SSE, aislamiento de manos, sesiones e idempotencia).
+- Importación y validación de los quince escenarios externos con materiales autorizados.
+- Comprobación de partidas completas, estados de reacción y ausencia de bloqueos; V38 no permite archivar para esquivar errores.
+- Resolver alcance de deshacer/rectificación sin revelar cartas ni permitir repetir azar; no consta deshacer general certificado.
+- Consolidar la ruta de juego del diario frente a los prototipos sintéticos, sin borrar datos históricos ni eliminar módulos todavía usados.
+- Verificación de seguridad antes de publicación, y validación de interfaz PC/móvil. No hay despliegue de producción.
+
+### Inventario de tamaño previo a esta actualización
+
+Árbol Git completo, sin truncamiento. Clasificación por ruta/extensión: pruebas `*.test.*` y ejecutores de pruebas; documentación `docs/`, `diagrams/`, Markdown y backlog; implementación restante en `packages/`, `database/` y scripts operativos; otros prototipos, datos y configuración. Bytes versionados, no LOC ni tamaño comprimido. Main comparado con el candidato V38:
+
+| Categoría | Main archivos / bytes | V38 archivos / bytes |
+| --- | ---: | ---: |
+| Implementación | 84 / 507860 | 92 / 862529 |
+| Pruebas | 96 / 866872 | 96 / 1105962 |
+| Documentación | 86 / 541921 | 87 / 576992 |
+| Otros | 5 / 16157 | 6 / 20163 |
+| Total | 271 / 1932810 | 281 / 2565646 |
+
+Las 96 entradas de pruebas incluyen ejecutores: no equivalen a 96 suites. Priorizar funcionalidad, conservar pruebas de autoridad/replay/privacidad y retirar redundancias solo tras analizar dependencias y evidencias.
 
 Inventario de escenarios de referencia: Akragas, Crimissos River, Bagradas, Ticinus River, Trebbia, Lake Trasimenus, Cannae, Dertosa (Ebro), 2nd Beneventum, Castulo, Baecula, Metaurus, Ilipa, Great Plains y Zama.
 

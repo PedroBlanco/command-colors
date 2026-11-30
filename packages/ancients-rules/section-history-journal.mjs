@@ -1322,7 +1322,7 @@ export function projectSectionHistoryLab(state,side){
         combatLab:{movementClosed:state.combatLab.movementClosed,
           plan:copy(state.combatLab.plan),
           ...(state.diceLab?.version>=18?{pendingWarriorCharges:pendingWarriorCharges(state)}:{}),
-          candidates:state.revision<sectionHistoryCommandLimit(state)&&!sectionVictory(state)?.winner&&state.turn===side&&state.combatLab.movementClosed&&!state.combatLab.plan&&!state.diceLab?.last?.battleBackPending&&!state.diceLab?.last?.momentum?.pending
+          candidates:state.revision<sectionHistoryCommandLimit(state)&&!sectionVictory(state)?.winner&&state.turn===side&&state.combatLab.movementClosed&&!state.combatLab.plan&&!state.diceLab?.marshPending&&!state.diceLab?.last?.battleBackPending&&!state.diceLab?.last?.momentum?.pending
             ?state.diceLab?.last?.momentum?.bonusPending?bonusCloseCandidates(state):state.orderSnapshot.pieces.filter(p=>p.kind==='UNIT'&&p.side===side)
               .flatMap(p=>combatTargets(state).filter(u=>u.side!==side).flatMap(u=>{
                 const ranged=screenRangedPlan(state,p.id,u.id);

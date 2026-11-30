@@ -1265,6 +1265,9 @@ export function applySectionDiceCommand(state,next,command){
 
 export function projectSectionDiceLab(state,side){
   const d=state.diceLab,p=d.pending;
+  const finished=!!sectionVictory(state)?.winner;
+  // The command reducer accepts only the forced escape while a marsh leader is pending.
+  const mayAct=!finished&&!d.marshPending;
   const blocker=d.marshPending?'LEADER_EVASION_PENDING':p?(p.review==='DISPUTED'?'PHYSICAL_ROLL_DISPUTED':resolutionBlocker(state,p)):null;
   const evasionOptions=d.marshPending?marshLeaderOptions(state):blocker==='LEADER_EVASION_PENDING'?leaderEvasionOptions(state):[];
   const evasionSide=d.marshPending?state.board.leaders.find(l=>l.id===d.marshPending.leaderId)?.side:sectionCombatSide(state)==='A'?'B':'A';
@@ -1278,12 +1281,12 @@ export function projectSectionDiceLab(state,side){
     ...(d.version>=28?{rallyFaces:structuredClone(d.rallyFaces)}:{}),
     ...(d.version>=29?{spartacusFaces:structuredClone(d.spartacusFaces)}:{}),
     ...(d.version>=32?{marshPending:structuredClone(d.marshPending),marshLast:structuredClone(d.marshLast)}:{}),
-    ...(d.version>=31?{firstStrikePending:d.firstStrike.window,canDeclineFirstStrike:side!==state.turn&&d.firstStrike.window,canAcceptFirstStrike:side!==state.turn&&d.firstStrike.window&&state.hands[side].some(c=>c.definitionId==='FIRST_STRIKE'),firstStrikeResumed:d.firstStrike.suppress}:{}),
+    ...(d.version>=31?{firstStrikePending:d.firstStrike.window,canDeclineFirstStrike:mayAct&&side!==state.turn&&d.firstStrike.window,canAcceptFirstStrike:mayAct&&side!==state.turn&&d.firstStrike.window&&state.hands[side].some(c=>c.definitionId==='FIRST_STRIKE'),firstStrikeResumed:d.firstStrike.suppress}:{}),
     pending:p?structuredClone(p):null,last:d.last?structuredClone(d.last):null,
-    canReview:side!==sectionCombatSide(state)&&p?.review==='AWAITING_OPPONENT',
-    canRetryPhysical:side===sectionCombatSide(state)&&p?.review==='DISPUTED'&&p.roll.source==='PHYSICAL',
-    canFinalize:side===sectionCombatSide(state)&&!!p&&!blocker&&p.review!=='AWAITING_OPPONENT',
-    canArchive:d.version<38&&side===sectionCombatSide(state)&&!!p&&!!blocker&&!(d.version>=35&&p.review==='DISPUTED')&&blocker!=='ELEPHANT_RED_CHOICE_PENDING'&&
+    canReview:mayAct&&side!==sectionCombatSide(state)&&p?.review==='AWAITING_OPPONENT',
+    canRetryPhysical:mayAct&&side===sectionCombatSide(state)&&p?.review==='DISPUTED'&&p.roll.source==='PHYSICAL',
+    canFinalize:mayAct&&side===sectionCombatSide(state)&&!!p&&!blocker&&p.review!=='AWAITING_OPPONENT',
+    canArchive:mayAct&&d.version<38&&side===sectionCombatSide(state)&&!!p&&!!blocker&&!(d.version>=35&&p.review==='DISPUTED')&&blocker!=='ELEPHANT_RED_CHOICE_PENDING'&&
       (!(d.version>=18&&!state.combatLab.plan?.battleBack&&!state.combatLab.plan?.bonusClose&&state.combatLab.movement[state.combatLab.plan?.attackerId]?.battle==='MANDATORY_CLOSE_COMBAT')||p.review==='DISPUTED')&&p.review!=='AWAITING_OPPONENT'&&
       !(d.version>=2&&blocker==='LEADER_CHECK_PENDING')&&
       !(d.version>=3&&(blocker==='MORALE_CHOICE_PENDING'||evasionOptions.length>0))&&
@@ -1291,31 +1294,31 @@ export function projectSectionDiceLab(state,side){
     ...(d.version>=2?{banners:sectionVictory(state)?.banners??banners(d),casualties:structuredClone(d.casualties),
       leaderCheck:structuredClone(effectiveLeaderCheck(d)),
       leaderEvasionOptions:side===evasionSide?evasionOptions:[],
-      canEvadeLeader:side===evasionSide&&evasionOptions.length>0,
+      canEvadeLeader:!finished&&side===evasionSide&&evasionOptions.length>0,
       leaderEvasionAvailable:evasionOptions.length>0,
-      canRollLeader:side===sectionCombatSide(state)&&blocker==='LEADER_CHECK_PENDING'&&
+      canRollLeader:mayAct&&side===sectionCombatSide(state)&&blocker==='LEADER_CHECK_PENDING'&&
         ['SERVER_GENERATED','ACCEPTED'].includes(p?.review)}:{}),
     ...(d.version>=3?{moralePreview:moralePreview(state),morale:structuredClone(d.morale),
-      canChooseMorale:side!==sectionCombatSide(state)&&blocker==='MORALE_CHOICE_PENDING'}:{}),
-    ...(d.version>=4?{retreat:retreat?{...retreat,options:side!==sectionCombatSide(state)?retreat.options:[]}:null,
-      canRetreat:side!==sectionCombatSide(state)&&!!retreat?.options.length}:{}),
+      canChooseMorale:mayAct&&side!==sectionCombatSide(state)&&blocker==='MORALE_CHOICE_PENDING'}:{}),
+    ...(d.version>=4?{retreat:retreat?{...retreat,options:mayAct&&side!==sectionCombatSide(state)?retreat.options:[]}:null,
+      canRetreat:mayAct&&side!==sectionCombatSide(state)&&!!retreat?.options.length}:{}),
     ...(d.version>=5?{retreatPending:structuredClone(d.retreatPending)}:{}),
     ...(d.version>=7?{rampage:elephant?{rolls:structuredClone(d.rampage),
       remaining:remaining.map(u=>({unitId:u.id,side:u.side,...(d.version>=33?{rollBy:sectionRampageRollSide(state,u)}:{})})),
-      canRoll:remaining.some(u=>sectionRampageRollSide(state,u)===side),...(d.version>=8?{evasion:rampageReplay?.pending?{leaderId:rampageReplay.pending.leaderId,side:rampageReplay.pending.side,options:side===rampageReplay.pending.side?rampageReplay.pending.options:[]}:null}:{})}:null}:{}),
+      canRoll:mayAct&&remaining.some(u=>sectionRampageRollSide(state,u)===side),...(d.version>=8?{evasion:rampageReplay?.pending?{leaderId:rampageReplay.pending.leaderId,side:rampageReplay.pending.side,options:side===rampageReplay.pending.side?rampageReplay.pending.options:[]}:null}:{})}:null}:{}),
     ...(d.version>=9?{elephantRetreatPending:structuredClone(d.elephantRetreatPending)}:{}),
     ...(d.version>=10?{victory:sectionVictory(state)}:{}),
     ...(d.version>=12?{unitEvadePending:!d.firstStrike?.window&&state.combatLab.plan?.evadePath===null,
-      canChooseUnitEvade:!d.firstStrike?.window&&side!==state.turn&&state.combatLab.plan?.evadePath===null}:{}),
+      canChooseUnitEvade:mayAct&&!d.firstStrike?.window&&side!==state.turn&&state.combatLab.plan?.evadePath===null}:{}),
     ...(d.version>=16?{elephantRedPending:p?.interpretation.redIgnored===null,
-      canChooseElephantRed:side!==sectionCombatSide(state)&&p?.interpretation.redIgnored===null&&['ACCEPTED','SERVER_GENERATED'].includes(p.review)}:{}),
+      canChooseElephantRed:mayAct&&side!==sectionCombatSide(state)&&p?.interpretation.redIgnored===null&&['ACCEPTED','SERVER_GENERATED'].includes(p.review)}:{}),
     ...(d.version>=15?{bonusClosePending:!!d.last?.momentum?.bonusPending,
-      canDeclineBonusClose:side===state.turn&&!!d.last?.momentum?.bonusPending}:{}),
+      canDeclineBonusClose:mayAct&&side===state.turn&&!!d.last?.momentum?.bonusPending}:{}),
     ...(d.version>=14?{momentumPending:!!d.last?.momentum?.pending,
-      canChooseMomentum:side===state.turn&&!d.marshPending&&!!d.last?.momentum?.pending,
-      momentumOptions:side===state.turn&&!d.marshPending?sectionMomentumOptions(state):[]}:{}),
-    ...(d.version>=13?{combatSide:sectionCombatSide(state),canAcceptBattleBack:side!==state.turn&&!!d.last?.battleBackPending}:{}),
-    ...(d.version>=11?{battleBackPending:!!d.last?.battleBackPending,canDeclineBattleBack:side!==state.turn&&!!d.last?.battleBackPending}:{}),
+      canChooseMomentum:mayAct&&side===state.turn&&!d.marshPending&&!!d.last?.momentum?.pending,
+      momentumOptions:mayAct&&side===state.turn?sectionMomentumOptions(state):[]}:{}),
+    ...(d.version>=13?{combatSide:sectionCombatSide(state),canAcceptBattleBack:mayAct&&side!==state.turn&&!!d.last?.battleBackPending}:{}),
+    ...(d.version>=11?{battleBackPending:!!d.last?.battleBackPending,canDeclineBattleBack:mayAct&&side!==state.turn&&!!d.last?.battleBackPending}:{}),
     blocker};
 }
 
