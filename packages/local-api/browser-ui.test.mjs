@@ -495,6 +495,8 @@ test('browser: explicit loopback Ancients mode uses distinct authenticated route
  await ctx.element('ancients-order').dispatch('click');
  assert.equal(ctx.state.labPhase,'LAB_RESOLUTION_PENDING');
  assert.equal(ctx.element('ancients-end').disabled,false);
+ assert.equal(ctx.element('ancients-activity-legend').hidden,false);
+ assert.match(ctx.element('ancients-activity-summary').textContent,/Piezas ordenadas: 1.*Candidatas a mover: 1/);
  const labCommands=ctx.requests.filter(r=>r.path===
   `/api/matches/${MATCH}/ancients-lab/commands`);
  assert.deepEqual(labCommands.map(r=>JSON.parse(r.body).type),[
@@ -511,6 +513,8 @@ test('browser: explicit loopback Ancients mode uses distinct authenticated route
  await ctx.element('ancients-end').dispatch('click');
  assert.equal(ctx.state.labTurn,'B');
  assert.equal(ctx.element('ancients-play').disabled,true);
+ assert.equal(ctx.element('ancients-activity-legend').hidden,true);
+ assert.equal(ctx.element('ancients-activity-summary').textContent,'');
  assert.equal(ctx.requests.filter(r=>r.path===`/api/matches/${MATCH}`).length>2,true);
  assert.equal(ctx.requests.some(r=>r.path===`/api/matches/${MATCH}/ancients-lab`),true);
 }));

@@ -398,6 +398,33 @@ function renderAncientsOrderSummary(state){
     ' El servidor valida la combinación al confirmar.';
 }
 
+function ancientsActivityHints(state){
+  if(state?.status!=='LAB_ONLY'||state.turn!==state.you||state.phase!=='LAB_RESOLUTION_PENDING'||
+     state.historyLimitReached||state.diceLab?.victory?.winner)return null;
+  const units=(state.board??[]).filter(p=>p.side===state.you);
+  const leaders=(state.leaders??[]).filter(p=>p.side===state.you);
+  const living=(pieces,ids)=>pieces.filter(p=>(ids??[]).includes(p.id)).map(p=>p.id);
+  return {
+    orderedIds:[...living(units,state.orderedUnitIds),...living(leaders,state.orderedLeaderIds)],
+    movedIds:[...living(units,state.movedUnitIds),...living(leaders,state.movedLeaderIds)],
+    battledIds:living(units,state.diceLab?.resolvedUnitIds),
+    twiceIds:living(units,state.diceLab?.darken?.twice)
+  };
+}
+function renderAncientsActivity(state,moveIds=[],leaderMoveIds=[],attackIds=[]){
+  const summary=el('ancients-activity-summary'),legend=el('ancients-activity-legend');
+  const hints=ancientsActivityHints(state);
+  legend.hidden=!hints;
+  summary.textContent=hints?'Piezas ordenadas: '+hints.orderedIds.length+
+    ' · Movimiento registrado: '+hints.movedIds.length+
+    ' · Combate consumido: '+hints.battledIds.length+
+    (hints.twiceIds.length?' · Doble disparo completado: '+hints.twiceIds.length:'')+
+    (state.combatLab?.movementClosed&&state.diceLab?.moveFireMove!=='SECOND'
+      ?' · Atacantes disponibles: '+attackIds.length
+      :' · Candidatas a mover: '+(moveIds.length+leaderMoveIds.length)):'';
+  return hints;
+}
+
 function renderAncients() {
   const lab=cached?.status==='LAB_ONLY';
   const ready=lobbyStatus==='READY'&&Boolean(cached?.matchId);
@@ -423,6 +450,7 @@ function renderAncients() {
     setAncientsBoardScale('detail',true);
     el('ancients-units').replaceChildren();el('ancients-leader-orders').replaceChildren();
     renderAncientsOrderSummary(null);
+    renderAncientsActivity(null);
     el('ancients-status').textContent=ready
       ? 'Demo de Ancients no iniciada. Requiere activación local expresa.'
       : 'No hay partida preparada.';
@@ -792,13 +820,15 @@ function renderAncients() {
     ?' El líder salió del tablero sin conceder medalla.'
     :' El líder se desplazó a ('+(last.leaderEvasion.path.at(-1).col+1)+','+(last.leaderEvasion.path.at(-1).row+1)+').';
   if(last?.leaderEvasion?.escape?.rolls.length)el('ancients-casualty-status').textContent+=' Tiradas de escape: '+last.leaderEvasion.escape.rolls.map(r=>r.unitId+': '+r.results.map(x=>faceNames[x]??x).join(', ')).join('; ')+'.';
+  const activityHints=renderAncientsActivity(cached,selectable,
+    movementLocked||noMove||!isTurn?[]:availableLeaders.map(l=>l.id),attackers);
   // Changing the visual scale never redraws the SVG or alters a movement draft.
   const svg=el('ancients-board');
   if(svg?.ownerDocument?.createElementNS){
     renderMovementBoard(svg,cached.board??[],ancientsDraft,selectAncientsHex,cached.you,{
       terrain:Array.isArray(cached.terrain)?cached.terrain:[],
       selectableUnitIds:movementClosed?attackers:selectable,
-      orderHints:ancientsOrderBoardHints(cached),
+      orderHints:ancientsOrderBoardHints(cached),activityHints,
       selectedAttackerId:chosenAttack?.attackerId??null,
       combatTargetIds:targets,selectedTargetId:chosenAttack?.targetId??null,
       leaders:Array.isArray(cached.leaders)?cached.leaders:[],

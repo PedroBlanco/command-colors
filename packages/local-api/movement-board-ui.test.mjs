@@ -46,6 +46,15 @@ test('renders exactly 117 accessible interactive hexes with public units only',(
  assert.ok(cell(svg,7,4).classes.has('hex-order-candidate'));
  assert.equal(cell(svg,7,4).attrs['aria-pressed'],'false');
  assert.equal(cell(svg,5,4).classes.has('hex-order-candidate'),false);
+ renderMovementBoard(svg,view().board,null,()=>{},'A',{activityHints:{
+  orderedIds:['synthetic-a','synthetic-a2','synthetic-b'],movedIds:['synthetic-a'],
+  battledIds:['synthetic-a','synthetic-b'],twiceIds:['synthetic-a']}});
+ const activityAt=(col,row)=>cell(svg,col,row).children.find(x=>x.attrs.class==='unit-activity-label')?.textContent;
+ assert.equal(activityAt(3,4),'OMC2');
+ assert.equal(activityAt(7,4),'O');
+ assert.equal(activityAt(5,4),undefined);
+ assert.match(cell(svg,3,4).attrs['aria-label'],/orden recibida.*movimiento registrado.*doble disparo completado/);
+ assert.equal(cell(svg,3,4).attrs['aria-pressed'],'false');
 });
 
 test('keyboard unit selection and click route need explicit confirmation',async()=>{
