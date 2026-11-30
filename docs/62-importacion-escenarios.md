@@ -196,3 +196,7 @@ Las fichas publicadas de ambos escenarios confirman las condiciones generales de
 ### V36: alternativas de retirada con distinta exposición a marismas
 
 El reglamento de terreno exige una comprobación por cada hexágono de marisma atravesado durante retirada o evasión (https://www.commandsandcolors.net/ancients/the-game/main/16-terrain.html). Las nuevas partidas del catálogo conservan rutas de retirada ordinaria y de elefantes con igual destino y longitud cuando difieren en la secuencia de entradas en marisma. Se mantienen representantes deterministas de rutas equivalentes, en vez de enumerar indiscriminadamente todas las rutas. El cliente indica el número de comprobaciones antes de confirmar. V1–V35 mantienen la deduplicación histórica. No cambia la resolución de cada tirada ni se reproducen cartas o escenarios comerciales.
+
+### V36: presentación de riesgos de evasión y comprobación focal de elefantes
+
+Las rutas de evasión de líderes distinguen los pasos a través de enemigos de las comprobaciones en marisma (reglas de acciones especiales, sección 13, y líderes, sección 14). El cliente utiliza una descripción común para evasión ordinaria, estampida y resultados de escape. No modifica la ruta ni el comando. Se ha comprobado el algoritmo de alternativas de retirada de elefantes con geometría oficial y estampida simulada: se conservan rutas de distinta exposición y las anteriores en terreno despejado. Pendientes la secuencia completa de estampida, retirada, bajas y reproducción nativa, y la medición del coste de mapas extremos.

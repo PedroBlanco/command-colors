@@ -561,7 +561,7 @@ test('browser: ranged plan uses server candidates, locks movement and displays d
  assert.equal(ctx.element('ancients-finish-movement').disabled,false);
  // A leader surviving a marsh loss must be able to evade before movement closes.
  ctx.state.labDice={marshPending:{leaderId:'leaderA'},blocker:'LEADER_EVASION_PENDING',canEvadeLeader:true,
-   leaderEvasionAvailable:true,leaderEvasionOptions:[{path:[{col:2,row:8}],exit:false,risks:[]}]};
+   leaderEvasionAvailable:true,leaderEvasionOptions:[{path:[{col:2,row:8}],exit:false,risks:[{step:1,terrain:'MARSH',diceCount:1}]}]};
  await ctx.element('ancients-refresh').dispatch('click');
  assert.equal(ctx.element('ancients-combat').hidden,false);
  assert.equal(ctx.element('ancients-dice-controls').hidden,false);
@@ -569,6 +569,7 @@ test('browser: ranged plan uses server candidates, locks movement and displays d
  assert.equal(ctx.element('ancients-route-controls').hidden,true);
  assert.equal(ctx.element('ancients-evasion-controls').hidden,false);
  assert.equal(ctx.element('ancients-evade-leader').disabled,false);
+ assert.match(ctx.element('ancients-evasion-choice').children[0].textContent,/Marisma, paso 1 \(1 dado\)/);
  assert.equal(ctx.element('ancients-finish-movement').disabled,true);
  assert.equal(ctx.element('ancients-move').disabled,true);
  assert.equal(ctx.element('ancients-end').disabled,true);
