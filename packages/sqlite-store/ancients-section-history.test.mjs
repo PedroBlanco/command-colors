@@ -344,6 +344,16 @@ test('CCWB composition: private preview rejects missing session, outsider, imper
     movementRequest(tokens.A,{expectedRevision:'2'})]){
     assert.equal(store.precheckExperimentalSectionMovement(bad,trusted).code,'INVALID_SECTION_LAB_MOVEMENT_REQUEST');
   }
+  // A descriptor-backed snapshot must never execute accessor/get traps.
+  let reads=0;
+  const raw=movementRequest(tokens.A);
+  const wrapped=new Proxy(raw,{get(){reads++;throw Error('GET_NOT_ALLOWED');}});
+  assert.equal(store.precheckExperimentalSectionMovement(wrapped,trusted).preview.status,'CANDIDATE');
+  assert.equal(reads,0);
+  const accessor=movementRequest(tokens.A);
+  Object.defineProperty(accessor.path[0],'col',{enumerable:true,get(){reads++;return 3;}});
+  assert.equal(store.precheckExperimentalSectionMovement(accessor,trusted).code,'INVALID_SECTION_LAB_MOVEMENT_REQUEST');
+  assert.equal(reads,0);
   const rival=store.precheckExperimentalSectionMovement(movementRequest(tokens.A,{unitId:'unitB'}),trusted);
   const absent=store.precheckExperimentalSectionMovement(movementRequest(tokens.A,{unitId:'missingUnit'}),trusted);
   assert.equal(rival.preview.reason,'UNIT_NOT_ORDERED');
