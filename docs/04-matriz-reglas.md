@@ -733,3 +733,46 @@ Ruta principal: API autenticada → composición SQLite → `sqlite-section-ccwb
 ### Consolidación de adaptadores internos de movimiento
 
 Los métodos `precheckExperimentalSectionMovement`, `precheckExperimentalSectionLeaderMovement` y `precheckExperimentalSectionMovementSequence` comparten ahora las normalizaciones de datos de `staged-sequence-request-snapshot.mjs`. La copia estable y congelada se obtiene antes de entrar en la lectura SQLite; la sesión, pertenencia y replay se verifican dentro de la misma lectura como antes. Se rechazan accessors, propiedades adicionales incluso simbólicas y arrays dispersos; no se ejecutan getters ordinarios. No hay cambio en comandos públicos, reglas o diarios. Los adaptadores de propuestas V2 y de pruebas aisladas CCRL mantienen consumidores internos: no se retiran hasta completar el grafo de dependencias y la regresión. Inventario parcial: el puente de sección importa las previsualizaciones y el ciclo de vida de propuestas V2, y la composición SQLite ofrece métodos internos que las utilizan. Las fixtures CCRL emplean una base distinta de CCWB. La existencia de pruebas de una fixture no demuestra que sea necesaria para el juego actual.
+
+### Retirada del laboratorio de combate CCRL (30/11/2026)
+
+Se retira del árbol candidato un conjunto de 16 módulos y 17 suites que implementaban una base SQLite de pruebas independiente (identificador de aplicación CCRL), preadmisión de disparos, efectos directos y acuerdo/repetición de dados de líder en fixtures. No es el diario CCWB que utiliza el navegador y no se modifica ninguna base de datos existente ni su esquema. Evidencia: búsqueda de las 16 referencias de módulo en main (resultados completos) y cotejo SHA de ambos árboles Git completos; revisión textual de los módulos, pruebas y scripts cambiados en la rama candidata. No se hallaron consumidores externos al conjunto retirado salvo el manifiesto de suites, que se actualiza. Se conservan las primitivas reglamentarias compartidas, los tests de dados, pérdidas y secuencias, las pruebas del diario de sección, SQLite CCWB, autenticación, aislamiento HTTP/SSE y replay. El manifiesto pasa de 92 a 75 suites y coincide exactamente con los archivos de pruebas restantes en el árbol previsto.
+
+Reducción por bytes de blobs: implementación 101306; pruebas 188131; total 289437. No equivale a líneas ni a número de aserciones. Los archivos retirados y su documentación histórica siguen recuperables en el commit anterior [`25a949c`](https://github.com/PedroBlanco/command-colors/tree/25a949c073c297cdf919e2b3aab40189e7a55632) y sus antecesores; no se reescribe el historial. No se ofrece migración de fixtures CCRL a partidas CCWB. RF-09 sigue pendiente de completar para dados físicos auxiliares (p. ej. comprobaciones de líder): el diario actual admite declaraciones de combate principales, pero las comprobaciones auxiliares utilizan azar del servidor. La retirada no debe interpretarse como certificación de esa funcionalidad ni como eliminación del requisito. Recuperar las ideas del experimento si son útiles, integrándolas en el único diario autoritativo, no creando otra autoridad SQLite. Pendiente regresión nativa completa.
+
+Módulos retirados:
+- `packages/ancients-rules/sqlite-reservation-lab.mjs`
+- `packages/ancients-rules/sqlite-guarded-reservation.mjs`
+- `packages/ancients-rules/sqlite-lab-direct-hit-adapter.mjs`
+- `packages/ancients-rules/sqlite-lab-direct-hit-commit.mjs`
+- `packages/ancients-rules/sqlite-leader-after-hit-fixture.mjs`
+- `packages/ancients-rules/lab-direct-hit-effect.mjs`
+- `packages/ancients-rules/ranged-block-snapshot.mjs`
+- `packages/ancients-rules/ranged-hit-commit-preflight.mjs`
+- `packages/ancients-rules/lab-leader-dice-gate.mjs`
+- `packages/ancients-rules/lab-leader-reroll-attempt-contract.mjs`
+- `packages/ancients-rules/lab-leader-reroll-consent.mjs`
+- `packages/ancients-rules/lab-leader-reroll-review-state.mjs`
+- `packages/ancients-rules/lab-physical-leader-agreement.mjs`
+- `packages/ancients-rules/lab-physical-leader-reroll-attempt.mjs`
+- `packages/ancients-rules/lab-physical-leader-reroll-review.mjs`
+- `packages/ancients-rules/lab-reroll-consent-state.mjs`
+
+Suites retiradas:
+- `packages/ancients-rules/sqlite-reservation-lab.test.mjs`
+- `packages/ancients-rules/sqlite-guarded-reservation.test.mjs`
+- `packages/ancients-rules/sqlite-dice-staging.test.mjs`
+- `packages/ancients-rules/sqlite-lab-direct-hit-adapter.test.mjs`
+- `packages/ancients-rules/sqlite-lab-direct-hit-commit.test.mjs`
+- `packages/ancients-rules/sqlite-leader-after-hit-fixture.test.mjs`
+- `packages/ancients-rules/sqlite-leader-after-hit-adapter.test.mjs`
+- `packages/ancients-rules/sqlite-official-dice-preview.test.mjs`
+- `packages/ancients-rules/sqlite-block-loss-preview.test.mjs`
+- `packages/ancients-rules/sqlite-physical-leader-agreement-adapter.test.mjs`
+- `packages/ancients-rules/lab-direct-hit-effect.test.mjs`
+- `packages/ancients-rules/ranged-hit-commit-preflight.test.mjs`
+- `packages/ancients-rules/lab-leader-dice-gate.test.mjs`
+- `packages/ancients-rules/lab-leader-reroll-consent.test.mjs`
+- `packages/ancients-rules/lab-physical-leader-agreement.test.mjs`
+- `packages/ancients-rules/lab-physical-leader-reroll-attempt.test.mjs`
+- `packages/ancients-rules/lab-physical-leader-reroll-review.test.mjs`

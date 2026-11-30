@@ -2,7 +2,9 @@
 
 Aplicación web no comercial de juegos por turnos para **dos jugadores humanos**. Primero *Command & Colors: Ancients* básico; después *Napoleonics* básico y ampliaciones.
 
-**Estado:** desarrollo experimental. Hay prototipos locales de tablero, comunicaciones HTTP y almacenamiento; **no existe todavía un juego funcional, un servicio seguro para usuarios reales ni un motor de reglas completo**.
+**Estado:** desarrollo experimental. `main` conserva la base integrada; la rama candidata de la PR #188 incorpora el diario de juego Ancients V38, pendiente de regresión integral, validación de escenarios y seguridad. **No es un servicio preparado para Internet.**
+
+En la rama candidata se ha retirado el laboratorio aislado de combate CCRL, sustituido como ruta de juego por el diario CCWB. La batería actual consta de 75 suites. Los apartados históricos que siguen describen incrementos anteriores, no el inventario actual. Véase [matriz de cobertura y retirada de CCRL](docs/04-matriz-reglas.md).
 
 ## Primera prueba local en Windows 11 (rama `main`)
 
