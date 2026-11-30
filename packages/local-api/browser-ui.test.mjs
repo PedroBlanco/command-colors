@@ -592,6 +592,22 @@ test('browser: ranged plan uses server candidates, locks movement and displays d
  assert.equal(attack.attackerId,'unitA');
  assert.equal(attack.targetId,'unitB');
  assert.equal(Object.hasOwn(attack,'diceCount'),false);
+ const oldRoll={roll:{source:'DIGITAL',results:['LIGHT','FLAG']},review:'SERVER_GENERATED',
+   interpretation:{hits:1,flagsPending:1,rerolls:['SWORDS']},loss:{remainingBlocks:3},
+   outcome:'DIRECT_HITS_APPLIED',blocksApplied:1,blocksRemaining:3};
+ ctx.state.labDice={last:oldRoll};
+ await ctx.element('ancients-refresh').dispatch('click');
+ assert.match(ctx.element('ancients-dice-result-title').textContent,/Última tirada.*efectos aplicados.*ataque actual aún no tiene tirada/);
+ assert.equal(ctx.element('ancients-dice-faces').children[0].attributes['aria-label'],'Ligera');
+ assert.equal(ctx.element('ancients-dice-rerolls').children[0].attributes['aria-label'],'Espadas');
+ ctx.state.labDice={last:oldRoll,pending:{...oldRoll,review:'AWAITING_OPPONENT',roll:{source:'PHYSICAL',results:['MEDIUM','LEADER']},interpretation:{hits:0,flagsPending:0}}};
+ await ctx.element('ancients-refresh').dispatch('click');
+ assert.match(ctx.element('ancients-dice-result-title').textContent,/pendiente de revisión.*no consolidados/);
+ assert.equal(ctx.element('ancients-dice-faces').children[1].attributes['aria-label'],'Líder');
+ assert.equal(ctx.element('ancients-dice-reroll-group').hidden,true);
+ ctx.state.labDice=null;
+ await ctx.element('ancients-refresh').dispatch('click');
+ assert.equal(ctx.element('ancients-dice-results').hidden,true);
  await ctx.element('ancients-cancel-ranged').dispatch('click');
  assert.equal(ctx.element('ancients-end').disabled,false);
 }));

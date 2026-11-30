@@ -449,6 +449,50 @@ function renderAncientsPhaseControls(state,{mayRoll=false,canMove=false,hasLeade
     show(id,active&&!el(id).disabled);
 }
 
+const ancientsDieFaces=Object.freeze({
+  LIGHT:['L','Ligera','light'],MEDIUM:['M','Media','medium'],HEAVY:['P','Pesada','heavy'],
+  LEADER:['★','Líder','leader'],FLAG:['⚑','Bandera','flag'],SWORDS:['⚔','Espadas','swords']
+});
+function renderAncientsDiceGroup(id,faces){
+  const row=el(id);
+  row.replaceChildren();
+  for(const face of Array.isArray(faces)?faces:[]){
+    if(!Object.hasOwn(ancientsDieFaces,face))continue;
+    const [symbol,name,kind]=ancientsDieFaces[face];
+    const die=document.createElement('span');
+    die.className='ancients-die die-'+kind;
+    die.textContent=symbol;
+    die.title=name;
+    die.setAttribute('role','img');
+    die.setAttribute('aria-label',name);
+    row.appendChild(die);
+  }
+  row.hidden=!row.children.length;
+  return row.children.length;
+}
+function renderAncientsDiceResults(state){
+  const dice=state?.status==='LAB_ONLY'?state.diceLab:null;
+  const pending=dice?.pending,last=dice?.last,shown=pending??last;
+  const main=renderAncientsDiceGroup('ancients-dice-faces',shown?.roll?.results);
+  const extra=renderAncientsDiceGroup('ancients-dice-rerolls',shown?.interpretation?.rerolls);
+  const leader=pending?dice?.leaderCheck:last?.leaderCheck;
+  const checks=renderAncientsDiceGroup('ancients-dice-leader-faces',leader?.roll?.results);
+  el('ancients-dice-reroll-group').hidden=!extra;
+  el('ancients-dice-leader-group').hidden=!checks;
+  el('ancients-dice-results').hidden=!main&&!extra&&!checks;
+  const reviews={SERVER_GENERATED:'Dados digitales',AWAITING_OPPONENT:'Declaración física pendiente de revisión',
+    ACCEPTED:'Declaración física aceptada',DISPUTED:'Declaración física rechazada'};
+  let status='';
+  if(shown){
+    status=(pending?'Tirada actual':'Última tirada del turno')+' — '+(reviews[shown.review]??'Tirada');
+    if(pending)status+=' · efectos todavía no consolidados';
+    else if(last.outcome==='DIRECT_HITS_APPLIED')status+=' · efectos aplicados';
+    else if(last.outcome==='ARCHIVED_WITHOUT_EFFECTS')status+=' · archivada sin efectos';
+    if(!pending&&state.combatLab?.plan)status+=' · el ataque actual aún no tiene tirada';
+  }
+  el('ancients-dice-result-title').textContent=status;
+}
+
 function renderAncients() {
   const lab=cached?.status==='LAB_ONLY';
   const ready=lobbyStatus==='READY'&&Boolean(cached?.matchId);
@@ -476,6 +520,7 @@ function renderAncients() {
     renderAncientsOrderSummary(null);
     renderAncientsActivity(null);
     renderAncientsPhaseControls(null);
+    renderAncientsDiceResults(null);
     el('ancients-status').textContent=ready
       ? 'Demo de Ancients no iniciada. Requiere activación local expresa.'
       : 'No hay partida preparada.';
@@ -820,6 +865,7 @@ function renderAncients() {
     AWAITING_OPPONENT:'Física, pendiente de revisión del adversario',
     ACCEPTED:'Física, aceptada por el adversario',DISPUTED:'Física, en desacuerdo'};
   const shown=pending??last;
+  renderAncientsDiceResults(cached);
   const blockerNames={ELIMINATION_PENDING:'eliminación de unidad',
     LEADER_CHECK_PENDING:'comprobación de líder',RETREAT_PENDING:'retirada',
     LEADER_EVASION_PENDING:'evasión del líder superviviente',MORALE_CHOICE_PENDING:'decisión de moral del defensor',ELEPHANT_RETREAT_EVASION_PENDING:'evasión de líder tras retirada de elefante',
@@ -832,7 +878,8 @@ function renderAncients() {
       (pending?(dice.blocker?` Pendiente: ${blockerNames[dice.blocker]??'efecto no disponible'}.`:' Aún no se han aplicado bajas.')
         :last.outcome==='DIRECT_HITS_APPLIED'?` Bloques retirados: ${last.blocksApplied}; quedan ${last.blocksRemaining}.`:' Archivado sin aplicar efectos (solo laboratorio).')
     :plan?'Elige tirada digital o registra los dados físicos.':'Sin tirada registrada en este turno.';
-  const leaderCheck=dice?.leaderCheck??last?.leaderCheck;
+  if(!pending&&last&&plan)el('ancients-dice-status').textContent='Última tirada del turno (no corresponde al ataque actual). '+el('ancients-dice-status').textContent;
+  const leaderCheck=pending?dice?.leaderCheck:last?.leaderCheck;
   el('ancients-leader-check-status').textContent=leaderCheck
     ?`Líder ${leaderCheck.leaderId}: ${leaderCheck.roll.results.map(x=>faceNames[x]??x).join(', ')}. ${leaderCheck.outcome.leaderWouldBeEliminated?'Resultado: baja de líder.':'Resultado: líder superviviente.'}`
     :'';

@@ -84,6 +84,15 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f1;border-radius
 .unit-block-label{fill:#1d3531;stroke:#fff;stroke-width:1.2px;paint-order:stroke;font-weight:900;font-size:12px}
 .unit-activity-label{fill:#253f36;stroke:#fff;stroke-width:2px;paint-order:stroke;font-weight:900;font-size:10px}
 #ancients-activity-summary,#ancients-activity-legend{font-size:.88rem;margin:6px 0;color:#405951}
+#ancients-dice-results{margin:10px 0;padding:10px;border:1px solid #cbd8d3;border-radius:8px;background:#f7faf8}
+.ancients-dice-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.ancients-die{display:inline-grid;place-items:center;min-width:40px;height:40px;border:2px solid #60756c;border-radius:8px;background:white;color:#263840;font-size:1.35rem;font-weight:800;box-sizing:border-box}
+.ancients-die.die-light{border-color:#3d8552;background:#e6f4df;color:#235733}
+.ancients-die.die-medium{border-color:#38699c;background:#e4effb;color:#254c75}
+.ancients-die.die-heavy{border-color:#a34d43;background:#fae4df;color:#853026}
+.ancients-die.die-leader{border-color:#886329;background:#fff0cb;color:#765017}
+.ancients-die.die-flag{border-color:#53656e;background:#e7edf0}
+#ancients-dice-result-title{font-weight:600;margin:0 0 6px}
 .route-number{fill:#27421c;font-weight:700;font-size:13px}
 #movement-status{min-height:2em}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
@@ -237,6 +246,12 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 <button id="ancients-declare-physical" disabled>Registrar tirada física</button>
 </div>
 <div id="ancients-elephant-red-controls" hidden><p>El defensor puede ignorar un impacto rojo de caballería.</p><button id="ancients-elephant-red-ignore" disabled>Ignorar impacto rojo</button><button id="ancients-elephant-red-accept" disabled>Aceptar impacto rojo</button></div>
+<div id="ancients-dice-results" hidden>
+<p id="ancients-dice-result-title" role="status" aria-live="polite"></p>
+<div id="ancients-dice-faces" class="ancients-dice-row" role="group" aria-label="Dados de combate"></div>
+<div id="ancients-dice-reroll-group" hidden><span>Repeticiones</span><div id="ancients-dice-rerolls" class="ancients-dice-row" role="group" aria-label="Dados repetidos"></div></div>
+<div id="ancients-dice-leader-group" hidden><span>Comprobación de líder</span><div id="ancients-dice-leader-faces" class="ancients-dice-row" role="group" aria-label="Dados de líder"></div></div>
+</div>
 <p id="ancients-dice-status" role="status" aria-live="polite"></p>
 <button id="ancients-accept-physical" disabled>Confirmar resultados físicos</button>
 <button id="ancients-dispute-physical" disabled>Discrepar de los resultados físicos</button>
