@@ -2501,3 +2501,32 @@ test('V37 Counter Attack leadership: one-unit alternative respects copied sector
  assert.deepEqual(replay(initial,log),s);
  }
 });
+
+test('V39 physical leader check: adversarial review, retry, finalization and replay',()=>{
+ const c=tacticalCardSetup('ORDER_2_LEFT',true,4);
+ Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:true,enableRequiredPhysicalRetryLab:true,enablePreserveMarshRetreatRoutesLab:true,enableRestrictCounterLeadershipFallbackLab:true,enableRequireCompleteCombatLab:true,enablePhysicalLeaderCheckLab:true,victoryTargets:{A:9,B:9}});
+ c.movementUnitTypes.b1='HEAVY_INFANTRY';c.board.leaders=[{id:'b_leader',side:'B',col:4,row:4}];
+ const {initial,ordered,commands}=rangedLabReady(c);let s=ordered;const log=[...commands];
+ const run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),result=apply(s,command);assert.equal(result.accepted,true,type+': '+result.code);log.push(command);s=result.nextState;};
+ const reject=(type,fields,code,actor='A')=>assert.equal(apply(s,cmd(type,s.revision,{actor,...fields})).code,code);
+ assert.equal(initial.diceLab.version,39);
+ run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_RANGED_LAB',{attackerId:'a1',targetId:'b1'});
+ run('DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:['HEAVY','HEAVY']});run('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true},'B');
+ assert.equal(project(s,'A').diceLab.leaderDiceCount,2);
+ reject('DECLARE_SECTION_LEADER_PHYSICAL_LAB',{faces:['LEADER']},'INVALID_LEADER_PHYSICAL_DECLARATION');
+ run('DECLARE_SECTION_LEADER_PHYSICAL_LAB',{faces:['LEADER','LEADER']});
+ assert.equal(s.diceLab.leaderCheck,null);assert.equal(project(s,'B').diceLab.canReviewLeaderPhysical,true);
+ assert.equal(project(s,'A').diceLab.canRollLeader,false);
+ reject('REVIEW_SECTION_LEADER_PHYSICAL_LAB',{accept:true},'LEADER_PHYSICAL_REVIEW_NOT_AVAILABLE');
+ reject('FINALIZE_SECTION_RANGED_LAB',{},'LEADER_PHYSICAL_DECISION_PENDING');
+ run('REVIEW_SECTION_LEADER_PHYSICAL_LAB',{accept:false},'B');
+ assert.equal(project(s,'A').diceLab.canRetryLeaderPhysical,true);
+ run('RETRY_SECTION_LEADER_PHYSICAL_LAB');
+ run('DECLARE_SECTION_LEADER_PHYSICAL_LAB',{faces:['LEADER','FLAG']});
+ run('REVIEW_SECTION_LEADER_PHYSICAL_LAB',{accept:true},'B');
+ assert.equal(s.diceLab.leaderPhysical,null);assert.equal(s.diceLab.leaderCheck.roll.source,'PHYSICAL');
+ assert.equal(s.diceLab.leaderCheck.outcome.leaderWouldBeEliminated,false);
+ run('FINALIZE_SECTION_RANGED_LAB');
+ assert.equal(s.diceLab.blocks.b1,2);assert.ok(s.board.leaders.some(l=>l.id==='b_leader'));
+ assert.deepEqual(replay(initial,log),s);
+});

@@ -38,6 +38,10 @@ const deckFeedbackSlots=Object.freeze({
   'ancients-decline-bonus-close':'ancients-combat-feedback',
   'ancients-confirm-unit-evade':'ancients-combat-feedback',
   'ancients-roll-leader':'ancients-combat-feedback',
+  'ancients-declare-leader-physical':'ancients-combat-feedback',
+  'ancients-accept-leader-physical':'ancients-combat-feedback',
+  'ancients-dispute-leader-physical':'ancients-combat-feedback',
+  'ancients-retry-leader-physical':'ancients-combat-feedback',
   'ancients-evade-leader':'ancients-combat-feedback',
   'ancients-confirm-morale':'ancients-combat-feedback',
   'ancients-confirm-retreat':'ancients-combat-feedback',
@@ -182,6 +186,8 @@ function ancientsNextAction(state){
   if(d?.pending?.review==='DISPUTED')return step(combatSide,'Resolver el desacuerdo sobre los dados físicos.');
   if(d?.elephantRedPending)return step(defender,'Decidir si ignora el impacto rojo.');
   if(d?.rampage?.evasion)return step(d.rampage.evasion.side,'Resolver la evasión del líder afectado por la estampida o retirada.');
+  if(d?.leaderPhysical?.review==='AWAITING_OPPONENT')return step(defender,'Revisar la declaración física del líder.');
+  if(d?.leaderPhysical?.review==='DISPUTED')return step(combatSide,'Repetir la comprobación física rechazada del líder.');
   if(d?.blocker==='LEADER_CHECK_PENDING')return step(combatSide,'Tirar los dados de comprobación del líder.');
   if(d?.blocker==='LEADER_EVASION_PENDING')return step(defender,'Elegir la evasión del líder.');
   if(d?.blocker==='MORALE_CHOICE_PENDING')return step(defender,'Elegir cuántas banderas ignora.');
@@ -475,7 +481,7 @@ function renderAncientsDiceResults(state){
   const pending=dice?.pending,last=dice?.last,shown=pending??last;
   const main=renderAncientsDiceGroup('ancients-dice-faces',shown?.roll?.results);
   const extra=renderAncientsDiceGroup('ancients-dice-rerolls',shown?.interpretation?.rerolls);
-  const leader=pending?dice?.leaderCheck:last?.leaderCheck;
+  const leader=pending?(dice?.leaderPhysical??dice?.leaderCheck):last?.leaderCheck;
   const checks=renderAncientsDiceGroup('ancients-dice-leader-faces',leader?.roll?.results);
   el('ancients-dice-reroll-group').hidden=!extra;
   el('ancients-dice-leader-group').hidden=!checks;
@@ -562,6 +568,7 @@ function renderAncients() {
     el('ancients-ranged-choice').value='';
     el('ancients-units').replaceChildren();el('ancients-leader-orders').replaceChildren();
     for(let i=1;i<=7;i++)el('ancients-physical-die-'+i).value='';
+    for(let i=1;i<=2;i++)el('ancients-leader-die-'+i).value='';
   }
   el('ancients-status').textContent=
     finished?`Partida terminada · ${victory.winner==='DRAW'?'Empate':victory.winner===cached.you?'Victoria':'Derrota'} · revisión ${cached.revision}`:
@@ -790,6 +797,19 @@ function renderAncients() {
   el('ancients-finalize-ranged').disabled=stopped||!dice?.canFinalize;
   el('ancients-roll-leader').disabled=stopped||!dice?.canRollLeader;
   el('ancients-roll-leader').hidden=!dice?.banners;
+  const leaderPhysical=dice?.leaderPhysical,leaderCount=dice?.leaderDiceCount;
+  const mayDeclareLeader=!stopped&&dice?.canRollLeader&&[1,2].includes(leaderCount);
+  el('ancients-leader-physical-controls').hidden=!mayDeclareLeader&&!leaderPhysical;
+  el('ancients-leader-physical-inputs').hidden=!mayDeclareLeader;
+  el('ancients-leader-die-2-label').hidden=leaderCount!==2;
+  for(let i=1;i<=2;i++)el('ancients-leader-die-'+i).disabled=!mayDeclareLeader||i>leaderCount;
+  el('ancients-declare-leader-physical').disabled=!mayDeclareLeader;
+  el('ancients-accept-leader-physical').hidden=leaderPhysical?.review!=='AWAITING_OPPONENT';
+  el('ancients-dispute-leader-physical').hidden=leaderPhysical?.review!=='AWAITING_OPPONENT';
+  el('ancients-retry-leader-physical').hidden=leaderPhysical?.review!=='DISPUTED';
+  el('ancients-accept-leader-physical').disabled=stopped||!dice?.canReviewLeaderPhysical;
+  el('ancients-dispute-leader-physical').disabled=stopped||!dice?.canReviewLeaderPhysical;
+  el('ancients-retry-leader-physical').disabled=stopped||!dice?.canRetryLeaderPhysical;
   el('ancients-retry-physical').hidden=pending?.review!=='DISPUTED';
   el('ancients-retry-physical').disabled=stopped||marshPending||!dice?.canRetryPhysical;
   // Retain the historical archive operation only for other unsupported lab
@@ -900,7 +920,7 @@ function renderAncients() {
   const leaderCheck=pending?dice?.leaderCheck:last?.leaderCheck;
   el('ancients-leader-check-status').textContent=leaderCheck
     ?`Líder ${leaderCheck.leaderId}: ${leaderCheck.roll.results.map(x=>faceNames[x]??x).join(', ')}. ${leaderCheck.outcome.leaderWouldBeEliminated?'Resultado: baja de líder.':'Resultado: líder superviviente.'}`
-    :'';
+    :leaderPhysical?`Comprobación física del líder ${leaderPhysical.review==='DISPUTED'?'rechazada':'pendiente de revisión'}: ${leaderPhysical.roll.results.map(x=>faceNames[x]??x).join(', ')}.`:mayDeclareLeader?`Comprobación del líder: ${leaderCount} dado(s). Elige digital o física.`:'';
   el('ancients-casualty-status').textContent=last?.unitEliminated||last?.leaderEliminated
     ?`Bajas aplicadas: ${last.unitEliminated?'unidad '+last.targetId:''}${last.unitEliminated&&last.leaderEliminated?' y ':''}${last.leaderEliminated?'líder '+(last.loneLeader?last.targetId:last.leaderCheck?.leaderId??last.leaderEvasion?.leaderId??'') :''}.`
     :'';
@@ -1544,6 +1564,16 @@ action('ancients-elephant-red-accept',()=>sendAncients('CHOOSE_SECTION_ELEPHANT_
 action('ancients-accept-physical',()=>sendAncients('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true}));
 action('ancients-dispute-physical',()=>sendAncients('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:false}));
 action('ancients-roll-leader',()=>sendAncients('ROLL_SECTION_LEADER_CASUALTY_LAB'));
+action('ancients-declare-leader-physical',()=>{
+  const n=cached?.diceLab?.leaderDiceCount;
+  if(!cached?.diceLab?.canRollLeader||![1,2].includes(n))throw Error('LEADER_PHYSICAL_NOT_AVAILABLE');
+  const faces=Array.from({length:n},(_,i)=>el('ancients-leader-die-'+(i+1)).value);
+  if(faces.some(x=>!Object.hasOwn(ancientsDieFaces,x)))throw Error('INVALID_LEADER_PHYSICAL_DECLARATION');
+  return sendAncients('DECLARE_SECTION_LEADER_PHYSICAL_LAB',{faces});
+});
+action('ancients-accept-leader-physical',()=>sendAncients('REVIEW_SECTION_LEADER_PHYSICAL_LAB',{accept:true}));
+action('ancients-dispute-leader-physical',()=>sendAncients('REVIEW_SECTION_LEADER_PHYSICAL_LAB',{accept:false}));
+action('ancients-retry-leader-physical',()=>sendAncients('RETRY_SECTION_LEADER_PHYSICAL_LAB'));
 action('ancients-evade-rampage',()=>{
   const o=cached?.diceLab?.rampage?.evasion?.options.find(o=>JSON.stringify(o)===el('ancients-rampage-evasion').value);
   if(!o)throw Error('LEADER_EVASION_NOT_AVAILABLE');
