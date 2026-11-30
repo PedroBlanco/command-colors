@@ -42,7 +42,7 @@ export function sectionRollIndex(key,rollId){
   };
 }
 
-export function initializeSectionDiceLab(unitTypes,{casualties=false,morale=false,retreat=false,retreatLeaders=false,leaderEscape=false,rampage=false,rampageLeaders=false,elephantRetreatLeaders=false,victoryTargets=null,closeCombat=false,unitEvade=false,battleBack=false,momentum=false,bonusClose=false,elephantClose=false,specialClose=false,specialFoot=false,loneLeaderCombat=false,deckRecycle=false,longHistory=false,selectionCards=false,groupCards=false,attackCards=false,leadershipCards=false,fireCards=false,moveFireMove=false,rally=false,spartacus=false,counterAttack=false,firstStrike=false,marsh=false,rampageOwnership=false,attachedElephantRetreat=false,requirePhysicalRetry=false}={}){
+export function initializeSectionDiceLab(unitTypes,{casualties=false,morale=false,retreat=false,retreatLeaders=false,leaderEscape=false,rampage=false,rampageLeaders=false,elephantRetreatLeaders=false,victoryTargets=null,closeCombat=false,unitEvade=false,battleBack=false,momentum=false,bonusClose=false,elephantClose=false,specialClose=false,specialFoot=false,loneLeaderCombat=false,deckRecycle=false,longHistory=false,selectionCards=false,groupCards=false,attackCards=false,leadershipCards=false,fireCards=false,moveFireMove=false,rally=false,spartacus=false,counterAttack=false,firstStrike=false,marsh=false,rampageOwnership=false,attachedElephantRetreat=false,requirePhysicalRetry=false,preserveMarshRetreatRoutes=false}={}){
   if((morale&&!casualties)||(retreat&&!morale)||(retreatLeaders&&!retreat)||(leaderEscape&&!retreatLeaders)||(rampage&&!leaderEscape)||(rampageLeaders&&!rampage)||(elephantRetreatLeaders&&!rampageLeaders))fail();
   if(victoryTargets!==null&&(!elephantRetreatLeaders||!validVictoryTargets(victoryTargets)))fail();
   if(typeof closeCombat!=='boolean'||(closeCombat&&victoryTargets===null))fail();
@@ -70,7 +70,8 @@ export function initializeSectionDiceLab(unitTypes,{casualties=false,morale=fals
   if(typeof rampageOwnership!=='boolean'||(rampageOwnership&&!firstStrike))fail();
   if(typeof attachedElephantRetreat!=='boolean'||(attachedElephantRetreat&&!rampageOwnership))fail();
   if(typeof requirePhysicalRetry!=='boolean'||(requirePhysicalRetry&&!attachedElephantRetreat))fail();
-  return {version:requirePhysicalRetry?35:attachedElephantRetreat?34:rampageOwnership?33:marsh?32:firstStrike?31:counterAttack?30:spartacus?29:rally?28:moveFireMove?27:fireCards?26:leadershipCards?25:attackCards?24:groupCards?23:selectionCards?22:longHistory?21:deckRecycle?20:loneLeaderCombat?19:specialFoot?18:specialClose?17:elephantClose?16:bonusClose?15:momentum?14:battleBack?13:unitEvade?12:closeCombat?11:victoryTargets!==null?10:elephantRetreatLeaders?9:rampageLeaders?8:rampage?7:leaderEscape?6:retreatLeaders?5:retreat?4:morale?3:casualties?2:1,key:randomBytes(32).toString('hex'),
+  if(typeof preserveMarshRetreatRoutes!=='boolean'||(preserveMarshRetreatRoutes&&!requirePhysicalRetry))fail();
+  return {version:preserveMarshRetreatRoutes?36:requirePhysicalRetry?35:attachedElephantRetreat?34:rampageOwnership?33:marsh?32:firstStrike?31:counterAttack?30:spartacus?29:rally?28:moveFireMove?27:fireCards?26:leadershipCards?25:attackCards?24:groupCards?23:selectionCards?22:longHistory?21:deckRecycle?20:loneLeaderCombat?19:specialFoot?18:specialClose?17:elephantClose?16:bonusClose?15:momentum?14:battleBack?13:unitEvade?12:closeCombat?11:victoryTargets!==null?10:elephantRetreatLeaders?9:rampageLeaders?8:rampage?7:leaderEscape?6:retreatLeaders?5:retreat?4:morale?3:casualties?2:1,key:randomBytes(32).toString('hex'),
     blocks:Object.fromEntries(Object.entries(unitTypes).map(([id,type])=>[
       id,BASE_UNIT_STARTING_BLOCKS[type]
     ])),
@@ -451,6 +452,15 @@ function rampageShadow(state,ctx){
   }
   return {shadow,pending,seen};
 }
+// V36: same destination and step count are not equivalent when one
+// path crosses different marsh hexes (each entry can cause a block loss).
+function extendRetreatFrontier(state,next,path,dest){
+  const route=[...path,dest];
+  const key=state.diceLab.version>=36
+    ?hex(dest)+'|'+route.map((c,i)=>isMarshHex(state.footLab.terrain??[],c)?i+':'+hex(c):'').filter(Boolean).join(';')
+    :hex(dest);
+  if(!next.has(key))next.set(key,{cell:dest,path:route});
+}
 function elephantRetreat(state,ctx){
   const d=state.diceLab,flags=ctx.required;
   const base={flags,required:flags,options:[]};
@@ -486,7 +496,7 @@ function elephantRetreat(state,ctx){
         terminals.push({path,missing,blocksLost:blockingLosses.length?0:Math.min(state.diceLab.pending.loss.remainingBlocks,missing),
           joinedLeaderId:joined?.id??null,needsLeaderResolution:false,blockingLosses,...(replayed?{needsBlockerLeader}:{}),...(d.version>=9?{attachedFriendBlock}:{})});
       }
-      for(const dest of open)if(!next.has(hex(dest)))next.set(hex(dest),{cell:dest,path:[...path,dest]});
+      for(const dest of open)extendRetreatFrontier(state,next,path,dest);
     }
     frontier=next;
   }
@@ -597,7 +607,7 @@ function retreatPreview(state){
         terminals.push({path,missing,blocksLost,joinedLeaderId:joined?.id??null,
           needsLeaderResolution:!!attached&&blocksLost>0&&(!d.leaderCheck||blocksLost===p.loss.remainingBlocks)});
       }
-      for(const dest of legal)if(!next.has(hex(dest)))next.set(hex(dest),{cell:dest,path:[...path,dest]});
+      for(const dest of legal)extendRetreatFrontier(state,next,path,dest);
     }
     frontier=next;
   }
@@ -826,7 +836,7 @@ function markSectionBattle(d,plan){
 
 export function assertSectionDiceLab(state){
   const d=state.diceLab;
-  if(!state.combatLab||!record(d)||![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35].includes(d.version)||!keyOK(d.key)||
+  if(!state.combatLab||!record(d)||![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36].includes(d.version)||!keyOK(d.key)||
      Object.keys(d).length!==(d.version>=32?21:d.version>=31?19:d.version>=30?18:d.version>=29?17:d.version>=28?16:d.version>=27?15:d.version>=26?14:d.version>=10?13:d.version>=9?12:d.version>=7?11:d.version>=5?10:d.version>=3?9:d.version===2?8:6)||!record(d.blocks)||
      Object.keys(d.blocks).length!==state.board.units.length||
      state.board.units.some(u=>!Object.hasOwn(d.blocks,u.id)||

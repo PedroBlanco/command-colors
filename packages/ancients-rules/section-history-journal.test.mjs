@@ -2445,3 +2445,24 @@ test('V33–V35 elephant rampage: correct roll ownership and mandatory disputed-
  assert.equal(s.combatLab.plan,null);assert.deepEqual(replay(initial,log),s);
  }
 });
+
+test('V36 preserves retreat routes with distinct marsh exposure at the same endpoint',()=>{
+ const c=tacticalCardSetup('ORDER_2_LEFT',true,4);
+ Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:true,enableRequiredPhysicalRetryLab:true,enablePreserveMarshRetreatRoutesLab:true});
+ c.movementUnitTypes.a1='LIGHT_INFANTRY';c.movementUnitTypes.b1='LIGHT_CAVALRY';
+ // The odd-q grid offers converging rearward routes with different marsh exposure.
+ c.movementTerrain=[{col:4,row:3,kind:'MARSH'}];
+ const {initial,ordered,commands}=rangedLabReady(c);let s=ordered;const log=[...commands];
+ const run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),result=apply(s,command);assert.equal(result.accepted,true,type+': '+result.code);log.push(command);s=result.nextState;};
+ run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_RANGED_LAB',{attackerId:'a1',targetId:'b1'});
+ const faces=Array(s.combatLab.plan.diceCount).fill('HEAVY');faces[0]='FLAG';
+ run('DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces});run('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true},'B');
+ assert.equal(s.diceLab.version,36);
+ const options=project(s,'B').diceLab.retreat.options;
+ const risky=p=>p.some(h=>h.col===4&&h.row===3);
+ const safe=options.find(o=>!risky(o.path)&&o.path.length&&options.some(v=>risky(v.path)&&v.path.length===o.path.length&&JSON.stringify(v.path.at(-1))===JSON.stringify(o.path.at(-1))));
+ assert.ok(safe,'converging safe and risky paths');
+ run('RETREAT_SECTION_UNIT_LAB',{path:safe.path},'B');
+ assert.equal(s.diceLab.last.marshChecks,undefined);
+ assert.deepEqual(replay(initial,log),s);
+});

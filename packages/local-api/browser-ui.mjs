@@ -822,7 +822,8 @@ function renderAncients() {
   for(const candidate of retreat?.options??[]){
     const option=document.createElement('option');option.value=JSON.stringify(candidate.path);
     const route=candidate.path.map(p=>`(${p.col+1},${p.row+1})`).join(' → ')||'Sin desplazamiento';
-    option.textContent=route+` · bajas: ${candidate.blocksLost}`+(candidate.joinedLeaderId?' · unión a '+candidate.joinedLeaderId:'')+(candidate.needsLeaderResolution?' · comprobar consecuencias del líder':'');
+    const marshCount=candidate.path.filter(c=>(cached.terrain??[]).some(t=>t.kind==='MARSH'&&t.col===c.col&&t.row===c.row)).length;
+    option.textContent=route+(marshCount?' · controles de marisma: '+marshCount:'')+` · bajas por retirada incompleta: ${candidate.blocksLost}`+(candidate.joinedLeaderId?' · unión a '+candidate.joinedLeaderId:'')+(candidate.needsLeaderResolution?' · comprobar consecuencias del líder':'');
     if(candidate.blockingLosses?.length)option.textContent+=' · pérdidas de bloqueadores: '+candidate.blockingLosses.map(l=>(l.unitId??l.leaderId)+' ('+l.blocksLost+')').join(', ');
     retreatChoice.appendChild(option);
   }
