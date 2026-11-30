@@ -2466,3 +2466,25 @@ test('V36 preserves retreat routes with distinct marsh exposure at the same endp
  assert.equal(s.diceLab.last.marshChecks,undefined);
  assert.deepEqual(replay(initial,log),s);
 });
+
+test('V37 Counter Attack leadership: one-unit alternative respects copied sector',()=>{
+ for(const version of [36,37]){
+ const c=tacticalCardSetup('LEADERSHIP_ANY_SECTION',true,3);
+ Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:true,enableRequiredPhysicalRetryLab:true,enablePreserveMarshRetreatRoutesLab:true,enableRestrictCounterLeadershipFallbackLab:version===37,sectorPerspective:'PLAYER_RELATIVE'});
+ c.cardInstances[4].definitionId='COUNTER_ATTACK';
+ c.board.units.push({id:'b2',side:'B',col:10,row:4});c.movementUnitTypes.b2='HEAVY_INFANTRY';
+ c.sectorCells['2,4']=['LEFT'];c.sectorCells['3,4']=['LEFT'];c.sectorCells['10,4']=['RIGHT'];
+ const initial=init(c);let s=initial;const log=[];
+ const run=(type,fields={})=>{const command=cmd(type,s.revision,{actor:s.turn,...fields}),result=apply(s,command);assert.equal(result.accepted,true,type+': '+result.code);log.push(command);s=result.nextState;};
+ const play=id=>({cardInstanceId:s.hands[s.turn].find(x=>x.definitionId===id).instanceId});
+ run('PLAY_SECTION_CARD',play('LEADERSHIP_ANY_SECTION'));
+ run('ASSIGN_SECTION_ORDERS',{unitIds:['a1'],leaderIds:[]});run('END_EXPERIMENTAL_TURN');
+ run('PLAY_SECTION_CARD',play('COUNTER_ATTACK'));
+ assert.equal(s.diceLab.version,version);assert.equal(project(s,'B').selectionCard.section,'RIGHT');
+ const outside=cmd('ASSIGN_SECTION_ORDERS',s.revision,{actor:'B',unitIds:['b2'],leaderIds:[]});
+ assert.equal(apply(s,outside).accepted,version===36);
+ if(version===37)assert.equal(apply(s,outside).code,'ORDERS_NOT_ELIGIBLE');
+ run('ASSIGN_SECTION_ORDERS',{unitIds:['b1'],leaderIds:[]});
+ assert.deepEqual(replay(initial,log),s);
+ }
+});

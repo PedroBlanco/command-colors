@@ -197,7 +197,8 @@ export function screenSelectionCardOrders(options,pieces,sectorCells,geometryId)
   if(options.family==='LEADERSHIP'){
     // A unit and its attached leader are one ordered hex. A lone leader
     // uses its own order. A single-unit alternative is always available.
-    if(pieces.length===1&&pieces[0].kind==='UNIT')return true;
+    if(pieces.length===1&&pieces[0].kind==='UNIT')return !options.singleUnitSector||
+      !!sectorCells[cell(pieces[0])]?.includes(options.singleUnitSector);
     if(!pieces.length)return true;
     return options.leadershipAnchors.some(anchor=>{
       const start=pieces.findIndex(p=>p.id===anchor.orderId&&cell(p)===cell(anchor));
