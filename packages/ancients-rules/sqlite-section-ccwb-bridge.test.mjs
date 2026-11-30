@@ -37,7 +37,7 @@ function fixture(fn){
   const atomic=work=>{db.exec('BEGIN IMMEDIATE');try{const r=work();db.exec('COMMIT');return r;}catch(e){db.exec('ROLLBACK');throw e;}};
   const getRow=id=>db.prepare('SELECT * FROM matches WHERE id=?').get(id);
   const bridge=create({db,matchId:MATCH,getRow,atomic});
-  const ctx={db,bridge,getRow,close:()=>db.close()};clients.push(ctx);return ctx;
+  const ctx={db,bridge,getRow,atomic,close:()=>db.close()};clients.push(ctx);return ctx;
  };
  try{
   const root=connect();
@@ -616,4 +616,31 @@ test('CCWB V21: persists beyond revision 256 and verifies replay after reopening
   assert.throws(()=>second.bridge.view(actor),/SECTION_CCWB_SNAPSHOT_DRIFT/);
   root.db.prepare('UPDATE matches SET private_state=? WHERE id=?').run(persisted,MATCH);
   assert.deepEqual(second.bridge.view(actor),view);
+}));
+
+test('CCWB: alternating verified matches on one connection preserves isolation and detects drift',()=>fixture(({root})=>{
+ const other='123e4567-e89b-42d3-a456-426614174001';
+ root.db.prepare('INSERT INTO matches(id,owner_id,guest_id,private_state) VALUES(?,?,?,?)')
+   .run(other,'alice','bob',JSON.stringify({schemaVersion:1,matchId:other,status:'ACTIVE',turn:'A'}));
+ const second=create({db:root.db,matchId:other,getRow:root.getRow,atomic:root.atomic});
+ assert.equal(root.bridge.initialize('A',setup()).code,'SECTION_LAB_INITIALIZED');
+ const c=setup();c.cardInstances=c.cardInstances.map(card=>({...card,instanceId:'other_'+card.instanceId}));
+ assert.equal(second.initialize('A',c).code,'SECTION_LAB_INITIALIZED');
+ const a=play(root),b=play({bridge:second});
+ for(let i=0;i<3;i++){
+   const first=root.bridge.view('A'),next=second.view('A');
+   assert.equal(first.matchId,MATCH);assert.equal(next.matchId,other);
+   assert.equal(first.revision,1);assert.equal(next.revision,1);
+   assert.ok(next.yourHand.every(card=>card.instanceId.startsWith('other_')));
+   assert.ok(first.yourHand.every(card=>!card.instanceId.startsWith('other_')));
+ }
+ assert.equal(root.bridge.dispatch(a).code,'ALREADY_APPLIED');
+ assert.equal(second.dispatch(b).code,'ALREADY_APPLIED');
+ const saved=root.db.prepare('SELECT payload FROM game_events WHERE match_id=? AND sequence=1').get(MATCH).payload;
+ const changed=JSON.parse(saved);changed.side='B';
+ root.db.prepare('UPDATE game_events SET payload=? WHERE match_id=? AND sequence=1').run(JSON.stringify(changed),MATCH);
+ assert.throws(()=>root.bridge.view('A'),/SECTION_CCWB_HISTORY_TAMPERED/);
+ assert.equal(second.view('A').revision,1);
+ root.db.prepare('UPDATE game_events SET payload=? WHERE match_id=? AND sequence=1').run(saved,MATCH);
+ assert.equal(root.bridge.view('A').revision,1);
 }));

@@ -725,3 +725,7 @@ focales y añadió comprobaciones integradas aún no ejecutadas.
 **La regresión integral de 81 suites y pruebas nativas Windows del
 nuevo commit siguen pendientes.** No se ha desplegado el laboratorio
 ni se permite su acceso por rutas HTTP.
+
+### Consolidación de la ruta SQLite (V38)
+
+Ruta principal: API autenticada → composición SQLite → `sqlite-section-ccwb-bridge.mjs` → `applySectionHistoryLabCommand` → registro atómico de estado, evento público y firma de idempotencia → proyección privada. Los adaptadores de previsualización y propuestas V2 continúan aislados; no son una autoridad alternativa. Se sustituye la caché de un único prefijo por una caché LRU de hasta ocho partidas por conexión, con presupuesto total de cuatro millones de caracteres (4 Mi caracteres, no bytes). Se conserva la comparación íntegra de prefijos y la verificación de estado, eventos y firmas, así como la verificación posterior a una escritura nueva. Un reintento idempotente proyecta directamente el snapshot que acaba de verificar dentro de la misma transacción, sin repetir la lectura completa. Sin migración, cambio de versión de reglas ni eliminación de compatibilidad. Pendientes prueba SQLite nativa, medida de rendimiento y revisión de consumidores históricos antes de retirar adaptadores.

@@ -19,12 +19,30 @@ import {precheckStagedAncientsMovement,
 import {ANCIENTS_LAB_COMMAND_FIELDS as TYPES} from './section-command-fields.mjs';
 
 const KEY=/^[A-Za-z0-9_-]{8,80}$/;
-// One verified prefix per SQLite connection, shared by short-lived bridges.
-// Never trust revision alone: compare the full initial state, commands,
-// public events and key signatures before reusing a prefix. Serialized
-// snapshots cannot be mutated by callers. A new process starts with no cache.
+// Bounded per-connection LRU of verified match prefixes. Reusing an entry
+// still requires equality of initial state, commands, events and signatures.
+// Cache contents are serialized private data, never public projections.
 const verifiedPrefixes=new WeakMap();
 const MAX_PREFIX_CHARS=4*1024*1024;
+const MAX_PREFIX_MATCHES=8;
+function readVerifiedPrefix(db,matchId){
+  return verifiedPrefixes.get(db)?.entries.get(matchId)?.entry;
+}
+function rememberVerifiedPrefix(db,entry){
+  let cache=verifiedPrefixes.get(db);
+  if(!cache){cache={entries:new Map(),chars:0};verifiedPrefixes.set(db,cache);}
+  const previous=cache.entries.get(entry.matchId);
+  if(previous){cache.chars-=previous.chars;cache.entries.delete(entry.matchId);}
+  const chars=entry.initial.length+entry.commands.length+entry.events.length+entry.keys.length+entry.snapshot.length;
+  if(chars<=MAX_PREFIX_CHARS){
+    cache.entries.set(entry.matchId,{entry,chars});cache.chars+=chars;
+    while(cache.chars>MAX_PREFIX_CHARS||cache.entries.size>MAX_PREFIX_MATCHES){
+      const oldest=cache.entries.keys().next().value;
+      cache.chars-=cache.entries.get(oldest).chars;cache.entries.delete(oldest);
+    }
+  }
+  if(!cache.entries.size)verifiedPrefixes.delete(db);
+}
 
 const denied=(status,code)=>Object.freeze({status,code});
 const exact=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -72,7 +90,7 @@ export function createSqliteAncientsSectionBridge({db,matchId,getRow,atomic}={})
     if(storedEvents.length!==row.game_revision||storedKeys.length!==row.game_revision)
       throw new Error('SECTION_CCWB_EVENT_COUNT');
     const initialBytes=JSON.stringify(journal.initial);
-    const prefix=verifiedPrefixes.get(db);
+    const prefix=readVerifiedPrefix(db,row.id);
     const reuse=prefix?.matchId===row.id&&prefix.revision<=row.game_revision&&prefix.initial===initialBytes&&
       prefix.commands===JSON.stringify(journal.commands.slice(0,prefix.revision))&&
       prefix.events===JSON.stringify(storedEvents.slice(0,prefix.revision))&&
@@ -99,15 +117,15 @@ export function createSqliteAncientsSectionBridge({db,matchId,getRow,atomic}={})
     const entry={matchId:row.id,revision:row.game_revision,initial:initialBytes,
       commands:JSON.stringify(journal.commands),events:JSON.stringify(storedEvents),
       keys:JSON.stringify(storedKeys),snapshot:JSON.stringify(snapshot)};
-    if(entry.initial.length+entry.commands.length+entry.events.length+entry.keys.length+entry.snapshot.length<=MAX_PREFIX_CHARS)
-      verifiedPrefixes.set(db,entry);
-    else verifiedPrefixes.delete(db);
+    rememberVerifiedPrefix(db,entry);
     return {persisted,journal,snapshot};
   }
-  function safeView(row,actor){
-    const {snapshot}=verify(row);
+  function projectVerifiedView(row,actor,snapshot){
     return Object.freeze({matchId,rowRevision:row.game_revision,
       status:'LAB_ONLY',...projectSectionHistoryLab(snapshot,actor)});
+  }
+  function safeView(row,actor){
+    return projectVerifiedView(row,actor,verify(row).snapshot);
   }
   /** Explicit TEST-ONLY server setup. Never accept browser-supplied setup. */
   function initialize(actor,setup,authorizeInTransaction=()=>true){
@@ -162,7 +180,7 @@ export function createSqliteAncientsSectionBridge({db,matchId,getRow,atomic}={})
       const signature=signSectionJournalCommand(command,request.idempotencyKey);
       const previous=getKey.get(row.id,request.actor,request.idempotencyKey);
       if(previous)return matchesSectionJournalRetry(previous.signature,command,request.idempotencyKey)
-        ? Object.freeze({status:200,code:'ALREADY_APPLIED',revision:previous.committed_revision,view:safeView(row,request.actor)})
+        ? Object.freeze({status:200,code:'ALREADY_APPLIED',revision:previous.committed_revision,view:projectVerifiedView(row,request.actor,snapshot)})
         : denied(409,'IDEMPOTENCY_KEY_REUSED');
       if(row.game_revision!==request.expectedRevision)return denied(409,'STALE_REVISION');
       const result=applySectionHistoryLabCommand(snapshot,command);
