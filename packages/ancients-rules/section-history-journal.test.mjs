@@ -2530,3 +2530,24 @@ test('V39 physical leader check: adversarial review, retry, finalization and rep
  assert.equal(s.diceLab.blocks.b1,2);assert.ok(s.board.leaders.some(l=>l.id==='b_leader'));
  assert.deepEqual(replay(initial,log),s);
 });
+
+test('V40 rectifies ordinary orders without restoring cards, revision or random results',()=>{
+ const c=tacticalCardSetup('ORDER_2_LEFT',true,4);
+ Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:true,enableRequiredPhysicalRetryLab:true,enablePreserveMarshRetreatRoutesLab:true,enableRestrictCounterLeadershipFallbackLab:true,enableRequireCompleteCombatLab:true,enablePhysicalLeaderCheckLab:true,enableReviseSectionOrdersLab:true});
+ const {initial,ordered,commands}=rangedLabReady(c);let s=ordered;const log=[...commands];
+ const run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),result=apply(s,command);assert.equal(result.accepted,true,type+': '+result.code);log.push(command);s=result.nextState;return result.publicEvent;};
+ assert.equal(s.diceLab.version,40);
+ assert.equal(project(s,'A').canReviseSectionOrders,true);assert.equal(project(s,'B').canReviseSectionOrders,false);
+ const before=structuredClone(s);
+ assert.equal(apply(s,cmd('REVISE_SECTION_ORDERS_LAB',s.revision,{actor:'B'})).accepted,false);
+ const event=run('REVISE_SECTION_ORDERS_LAB');
+ assert.equal(event.kind,'SECTION_ORDERS_REOPENED_LAB');assert.equal(s.revision,before.revision+1);
+ assert.equal(s.phase,'ASSIGN_ORDERS');assert.equal(s.orderSnapshot,null);
+ for(const key of ['hands','drawPile','discardPile','activeCard','cardPlay','board','diceLab'])assert.deepEqual(s[key],before[key],key);
+ run('ASSIGN_SECTION_ORDERS',{unitIds:['a1'],leaderIds:[]});
+ assert.equal(project(s,'A').canReviseSectionOrders,true);
+ run('FINISH_SECTION_MOVEMENT_LAB');
+ assert.equal(project(s,'A').canReviseSectionOrders,false);
+ assert.equal(apply(s,cmd('REVISE_SECTION_ORDERS_LAB',s.revision)).code,'SECTION_ORDER_REVISION_NOT_AVAILABLE');
+ assert.deepEqual(replay(initial,log),s);
+});

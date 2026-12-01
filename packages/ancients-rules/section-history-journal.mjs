@@ -125,7 +125,7 @@ function validScenarioMetadata(s){
 /** Lab-only setup: server determines shuffled card inventory and scenario metadata. */
 export function initializeSectionHistoryLab({cardInstances,handSizes,board,sectorCells,scenario,scenarioObjectives,scenarioRules,
   startingSide='A',randomIndex=randomInt,movementUnitTypes=undefined,
-  movementTerrain=[],sectorPerspective='FIXED',enableLeaderLab=false,enableCombatLab=false,enableDiceLab=false,enableCasualtyLab=false,enableMoraleLab=false,enableRetreatLab=false,enableRetreatLeaderLab=false,enableLeaderEscapeLab=false,enableRampageLab=false,enableRampageLeaderLab=false,enableElephantRetreatLeaderLab=false,victoryTargets=null,enableCloseCombatLab=false,enableUnitEvadeLab=false,enableBattleBackLab=false,enableMomentumLab=false,enableBonusCloseLab=false,enableElephantCloseLab=false,enableSpecialCloseLab=false,enableSpecialFootLab=false,enableLoneLeaderCombatLab=false,enableDeckRecycleLab=false,enableLongHistoryLab=false,enableSelectionCardsLab=false,enableGroupCardsLab=false,enableAttackCardsLab=false,enableLeadershipCardsLab=false,enableFireCardsLab=false,enableMoveFireMoveLab=false,enableRallyLab=false,enableSpartacusLab=false,enableCounterAttackLab=false,enableFirstStrikeLab=false,enableRampageOwnershipLab=false,enableAttachedElephantRetreatLab=false,enableRequiredPhysicalRetryLab=false,enablePreserveMarshRetreatRoutesLab=false,enableRestrictCounterLeadershipFallbackLab=false,enableRequireCompleteCombatLab=false,enablePhysicalLeaderCheckLab=false}={}) {
+  movementTerrain=[],sectorPerspective='FIXED',enableLeaderLab=false,enableCombatLab=false,enableDiceLab=false,enableCasualtyLab=false,enableMoraleLab=false,enableRetreatLab=false,enableRetreatLeaderLab=false,enableLeaderEscapeLab=false,enableRampageLab=false,enableRampageLeaderLab=false,enableElephantRetreatLeaderLab=false,victoryTargets=null,enableCloseCombatLab=false,enableUnitEvadeLab=false,enableBattleBackLab=false,enableMomentumLab=false,enableBonusCloseLab=false,enableElephantCloseLab=false,enableSpecialCloseLab=false,enableSpecialFootLab=false,enableLoneLeaderCombatLab=false,enableDeckRecycleLab=false,enableLongHistoryLab=false,enableSelectionCardsLab=false,enableGroupCardsLab=false,enableAttackCardsLab=false,enableLeadershipCardsLab=false,enableFireCardsLab=false,enableMoveFireMoveLab=false,enableRallyLab=false,enableSpartacusLab=false,enableCounterAttackLab=false,enableFirstStrikeLab=false,enableRampageOwnershipLab=false,enableAttachedElephantRetreatLab=false,enableRequiredPhysicalRetryLab=false,enablePreserveMarshRetreatRoutesLab=false,enableRestrictCounterLeadershipFallbackLab=false,enableRequireCompleteCombatLab=false,enablePhysicalLeaderCheckLab=false,enableReviseSectionOrdersLab=false}={}) {
   if(scenario!==undefined&&!validScenarioMetadata(scenario))fail('INVALID_SECTION_SCENARIO_METADATA');
   const geometry=getBoardGeometry(scenario?.geometry);
   if(geometry.id===OFFICIAL_BOARD_GEOMETRY&&(!movementUnitTypes||!enableFirstStrikeLab||sectorPerspective!=='PLAYER_RELATIVE'))fail('OFFICIAL_GEOMETRY_REQUIRES_FULL_LAB');
@@ -174,7 +174,8 @@ export function initializeSectionHistoryLab({cardInstances,handSizes,board,secto
       typeof enablePreserveMarshRetreatRoutesLab!=='boolean'||(enablePreserveMarshRetreatRoutesLab&&!enableRequiredPhysicalRetryLab)||
       typeof enableRestrictCounterLeadershipFallbackLab!=='boolean'||(enableRestrictCounterLeadershipFallbackLab&&!enablePreserveMarshRetreatRoutesLab)||
       typeof enableRequireCompleteCombatLab!=='boolean'||(enableRequireCompleteCombatLab&&!enableRestrictCounterLeadershipFallbackLab)||
-      typeof enablePhysicalLeaderCheckLab!=='boolean'||(enablePhysicalLeaderCheckLab&&!enableRequireCompleteCombatLab)))fail('INVALID_SECTION_HISTORY_SETUP');
+      typeof enablePhysicalLeaderCheckLab!=='boolean'||(enablePhysicalLeaderCheckLab&&!enableRequireCompleteCombatLab)||
+      typeof enableReviseSectionOrdersLab!=='boolean'||(enableReviseSectionOrdersLab&&!enablePhysicalLeaderCheckLab)))fail('INVALID_SECTION_HISTORY_SETUP');
   const pieces=[...board.units.map(x=>({...x,kind:'UNIT'})),...board.leaders.map(x=>({...x,kind:'LEADER'}))];
   if(!pieces.every(x=>isRecord(x)&&validId(x.id)&&SIDES.includes(x.side)&&goodLoc(x,geometry))||
     !same(pieces.map(x=>x.id))||!same(board.units.map(loc))||!same(board.leaders.map(loc))||
@@ -205,7 +206,7 @@ export function initializeSectionHistoryLab({cardInstances,handSizes,board,secto
       terrain:copy(movementTerrain)};
     if(enableLeaderLab)state.leaderLab={movedLeaderIds:[],joinedUnitIds:[]};
     if(enableCombatLab)state.combatLab={movementClosed:false,movement:{},plan:null};
-    if(enableDiceLab)state.diceLab=initializeSectionDiceLab(state.footLab.unitTypes,{casualties:enableCasualtyLab,morale:enableMoraleLab,retreat:enableRetreatLab,retreatLeaders:enableRetreatLeaderLab,leaderEscape:enableLeaderEscapeLab,rampage:enableRampageLab,rampageLeaders:enableRampageLeaderLab,elephantRetreatLeaders:enableElephantRetreatLeaderLab,victoryTargets,closeCombat:enableCloseCombatLab,unitEvade:enableUnitEvadeLab,battleBack:enableBattleBackLab,momentum:enableMomentumLab,bonusClose:enableBonusCloseLab,elephantClose:enableElephantCloseLab,specialClose:enableSpecialCloseLab,specialFoot:enableSpecialFootLab,loneLeaderCombat:enableLoneLeaderCombatLab,deckRecycle:enableDeckRecycleLab,longHistory:enableLongHistoryLab,selectionCards:enableSelectionCardsLab,groupCards:enableGroupCardsLab,attackCards:enableAttackCardsLab,leadershipCards:enableLeadershipCardsLab,fireCards:enableFireCardsLab,moveFireMove:enableMoveFireMoveLab,rally:enableRallyLab,spartacus:enableSpartacusLab,counterAttack:enableCounterAttackLab,firstStrike:enableFirstStrikeLab,marsh:movementTerrain.some(t=>t.kind==='MARSH'),rampageOwnership:enableRampageOwnershipLab,attachedElephantRetreat:enableAttachedElephantRetreatLab,requirePhysicalRetry:enableRequiredPhysicalRetryLab,preserveMarshRetreatRoutes:enablePreserveMarshRetreatRoutesLab,restrictCounterLeadershipFallback:enableRestrictCounterLeadershipFallbackLab,requireCompleteCombat:enableRequireCompleteCombatLab,physicalLeaderCheck:enablePhysicalLeaderCheckLab});
+    if(enableDiceLab)state.diceLab=initializeSectionDiceLab(state.footLab.unitTypes,{casualties:enableCasualtyLab,morale:enableMoraleLab,retreat:enableRetreatLab,retreatLeaders:enableRetreatLeaderLab,leaderEscape:enableLeaderEscapeLab,rampage:enableRampageLab,rampageLeaders:enableRampageLeaderLab,elephantRetreatLeaders:enableElephantRetreatLeaderLab,victoryTargets,closeCombat:enableCloseCombatLab,unitEvade:enableUnitEvadeLab,battleBack:enableBattleBackLab,momentum:enableMomentumLab,bonusClose:enableBonusCloseLab,elephantClose:enableElephantCloseLab,specialClose:enableSpecialCloseLab,specialFoot:enableSpecialFootLab,loneLeaderCombat:enableLoneLeaderCombatLab,deckRecycle:enableDeckRecycleLab,longHistory:enableLongHistoryLab,selectionCards:enableSelectionCardsLab,groupCards:enableGroupCardsLab,attackCards:enableAttackCardsLab,leadershipCards:enableLeadershipCardsLab,fireCards:enableFireCardsLab,moveFireMove:enableMoveFireMoveLab,rally:enableRallyLab,spartacus:enableSpartacusLab,counterAttack:enableCounterAttackLab,firstStrike:enableFirstStrikeLab,marsh:movementTerrain.some(t=>t.kind==='MARSH'),rampageOwnership:enableRampageOwnershipLab,attachedElephantRetreat:enableAttachedElephantRetreatLab,requirePhysicalRetry:enableRequiredPhysicalRetryLab,preserveMarshRetreatRoutes:enablePreserveMarshRetreatRoutesLab,restrictCounterLeadershipFallback:enableRestrictCounterLeadershipFallbackLab,requireCompleteCombat:enableRequireCompleteCombatLab,physicalLeaderCheck:enablePhysicalLeaderCheckLab,reviseSectionOrders:enableReviseSectionOrdersLab});
   }else if(enableLeaderLab||enableCombatLab||!Array.isArray(movementTerrain)||movementTerrain.length>0){
     fail('FOOT_TERRAIN_REQUIRES_FOOT_LAB');
   }
@@ -828,6 +829,11 @@ export function applySectionHistoryLabCommand(state,command={}){
     next.phase='LAB_RESOLUTION_PENDING';
     publicEvent={kind:'SECTION_ORDERS_STAGED_LAB',side,unitCount:unitIds.length,
       leaderCount:leaderIds.length,...(recovered?{rallyAllocations:copy(command.allocations)}:{})};
+  }else if(command.type==='REVISE_SECTION_ORDERS_LAB'){
+    if(!canReviseSectionOrders(state,side))return reject('SECTION_ORDER_REVISION_NOT_AVAILABLE');
+    next.orderSnapshot=null;
+    next.phase='ASSIGN_ORDERS';
+    publicEvent={kind:'SECTION_ORDERS_REOPENED_LAB',side};
   }else if(command.type==='DEPLOY_SCENARIO_RESERVE'){
     const available=ambushOptions(state,side),option=available?.options.find(o=>o.section===command.section);
     const placements=command.placements;
@@ -1275,6 +1281,20 @@ export function replaySectionHistoryLab(initialState,commands){
   return state;
 }
 
+// V40: immediate correction of ordinary section orders only. No command
+// that changes the board, consumes randomness or draws cards is reversible.
+function canReviseSectionOrders(state,side){
+  return state.diceLab?.version>=40&&state.turn===side&&state.phase==='LAB_RESOLUTION_PENDING'&&
+    Object.hasOwn(BASE_SECTION_CARD_LIMITS,state.activeCard?.definitionId)&&
+    state.orderSnapshot?.revision===state.revision&&state.orderSnapshot?.side===side&&
+    !sectionVictory(state)?.winner&&state.revision<sectionHistoryCommandLimit(state)&&
+    !state.combatLab.movementClosed&&!state.combatLab.plan&&
+    !state.footLab.movedUnitIds.length&&!state.leaderLab.movedLeaderIds.length&&!state.leaderLab.joinedUnitIds.length&&
+    !state.diceLab.pending&&!state.diceLab.leaderPhysical&&!state.diceLab.marshPending&&
+    !state.diceLab.resolvedUnitIds.length&&!state.diceLab.firstStrike?.window&&
+    !state.diceLab.last?.battleBackPending&&!state.diceLab.last?.momentum?.pending&&!state.diceLab.last?.momentum?.bonusPending;
+}
+
 function projectedOrderSelection(state,side){
   if(state.turn!==side||state.phase!=='ASSIGN_ORDERS')return null;
   const special=currentSelectionCard(state,side);
@@ -1310,6 +1330,7 @@ export function projectSectionHistoryLab(state,side){
     cardInPlay:state.activeCard?.definitionId??null,
     ...(state.diceLab?.version>=30?{effectiveCardInPlay:effectiveSectionCard(state),previousCardEffect:state.diceLab.counter.previous}:{}),
     ordersStaged:state.orderSnapshot!==null,
+    ...(state.diceLab?.version>=40?{canReviseSectionOrders:canReviseSectionOrders(state,side)}:{}),
     ...(selection?{selectionCard:selection}:{}),
     ...(state.footLab?{
       board:state.board.units.map(u=>({

@@ -11,6 +11,7 @@ const explanations=Object.freeze({
   ACCION_NO_DISPONIBLE:'Esta acción no está disponible en la fase actual.',
   CARTA_NO_PROPIA:'Esa carta no está disponible en tu mano.',
   CLAVE_INVALIDA:'No se ha podido preparar la solicitud. Inténtalo de nuevo.',
+  SECTION_ORDER_REVISION_NOT_AVAILABLE:'Solo puedes rectificar las órdenes de una carta de sección inmediatamente después de asignarlas, antes de cualquier otra acción.',
   ORDENES_INVALIDAS:'Revisa las unidades seleccionadas para recibir órdenes.',
   UNIDAD_NO_DISPONIBLE:'La unidad elegida no está disponible para esta orden.',
   UNIDAD_NO_PROPIA:'Solo puedes ordenar o mover tus propias unidades.',

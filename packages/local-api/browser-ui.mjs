@@ -20,6 +20,7 @@ const deckFeedbackSlots=Object.freeze({
   'deck-evade':'deck-combat-feedback','deck-combat':'deck-combat-feedback',
   'deck-draw':'deck-combat-feedback',
   'ancients-finish-movement':'ancients-combat-feedback',
+  'ancients-revise-orders':'ancients-combat-feedback',
   'ancients-reserve-deploy':'ancients-reserve-feedback','ancients-exit-unit':'ancients-exit-feedback',
   'ancients-prepare-ranged':'ancients-combat-feedback',
   'ancients-cancel-ranged':'ancients-combat-feedback',
@@ -444,6 +445,9 @@ function renderAncientsPhaseControls(state,{mayRoll=false,canMove=false,hasLeade
   show('ancients-leader-move-controls',resolution&&canMove&&hasLeaderMove);
   show('ancients-route-controls',resolution&&canMove);
   show('ancients-route-status',resolution&&canMove);
+  const revise=resolution&&state.canReviseSectionOrders===true;
+  el('ancients-revise-orders').disabled=!revise;
+  show('ancients-revise-orders',revise);
   show('ancients-finish-movement',resolution&&!el('ancients-finish-movement').disabled);
   show('ancients-end',resolution);
   show('ancients-attack-controls',active&&hasAttacks);
@@ -1536,6 +1540,7 @@ action('ancients-move',()=>{
     ?'MOVE_SECTION_MOUNTED_PATH_V1':'MOVE_SECTION_FOOT_PATH_V2';
   return sendAncients(type,{unitId:ancientsDraft.unitId,path});
 });
+action('ancients-revise-orders',()=>sendAncients('REVISE_SECTION_ORDERS_LAB'));
 action('ancients-finish-movement',()=>sendAncients('FINISH_SECTION_MOVEMENT_LAB'));
 el('ancients-ranged-choice').addEventListener('change',()=>renderAncients());
 action('ancients-prepare-ranged',()=>{
