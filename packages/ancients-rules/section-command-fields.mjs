@@ -7,6 +7,7 @@ export const ANCIENTS_LAB_COMMAND_FIELDS=Object.freeze({
   PLAY_SECTION_CARD:['cardInstanceId'],
   ASSIGN_SECTION_ORDERS:['unitIds','leaderIds'],
   REVISE_SECTION_ORDERS_LAB:[],
+  REVISE_SECTION_MOVEMENT_LAB:[],
   ASSIGN_SECTION_RALLY_LAB:['allocations'],
   DEPLOY_SCENARIO_RESERVE:['section','placements','leaderUnitId'],
   EXIT_SCENARIO_UNIT:['unitId','path'],

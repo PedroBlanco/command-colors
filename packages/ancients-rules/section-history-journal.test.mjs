@@ -2551,3 +2551,37 @@ test('V40 rectifies ordinary orders without restoring cards, revision or random 
  assert.equal(apply(s,cmd('REVISE_SECTION_ORDERS_LAB',s.revision)).code,'SECTION_ORDER_REVISION_NOT_AVAILABLE');
  assert.deepEqual(replay(initial,log),s);
 });
+
+test('V41 rectifies last ordinary movement, including carried leader, without rewinding the journal',()=>{
+ for(const mode of ['FOOT','MOUNTED','LEADER','MARSH']){
+  const c=tacticalCardSetup('ORDER_2_LEFT',true,10);
+  Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:true,enableRequiredPhysicalRetryLab:true,enablePreserveMarshRetreatRoutesLab:true,enableRestrictCounterLeadershipFallbackLab:true,enableRequireCompleteCombatLab:true,enablePhysicalLeaderCheckLab:true,enableReviseSectionOrdersLab:true,enableReviseSectionMovementLab:true,victoryTargets:{A:9,B:9}});
+  c.board.leaders=[{id:'a_leader',side:'A',col:2,row:4}];
+  if(mode==='MOUNTED'||mode==='MARSH')c.movementUnitTypes.a1='LIGHT_CAVALRY';
+  if(mode==='MARSH')c.movementTerrain=[{col:3,row:4,kind:'MARSH'}];
+  const initial=init(c);let s=initial;const log=[];
+  const run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),result=apply(s,command);assert.equal(result.accepted,true,type+': '+result.code);log.push(command);s=result.nextState;return result.publicEvent;};
+  run('PLAY_SECTION_CARD',{cardInstanceId:initial.hands.A[0].instanceId});
+  run('ASSIGN_SECTION_ORDERS',{unitIds:mode==='LEADER'?[]:['a1'],leaderIds:mode==='LEADER'?['a_leader']:[]});
+  const before=structuredClone(s);
+  const move=mode==='LEADER'?'MOVE_SECTION_LEADER_PATH_V1':mode==='FOOT'?'MOVE_SECTION_FOOT_PATH_V2':'MOVE_SECTION_MOUNTED_PATH_V1';
+  const moveFields={...(mode==='LEADER'?{leaderId:'a_leader'}:{unitId:'a1'}),path:[{col:3,row:4}]};
+  run(move,moveFields);
+  assert.equal(s.diceLab.version,41);
+  assert.equal(project(s,'B').canReviseSectionMovement,false);
+  assert.equal(Object.hasOwn(project(s,'A'),'movementCorrection'),false);
+  if(mode==='MARSH'){assert.equal(s.movementCorrection,null);assert.equal(project(s,'A').canReviseSectionMovement,false);}
+  else{
+   assert.equal(project(s,'A').canReviseSectionMovement,true);
+   assert.equal(apply(s,cmd('REVISE_SECTION_MOVEMENT_LAB',s.revision,{actor:'B'})).accepted,false);
+   const rev=s.revision,event=run('REVISE_SECTION_MOVEMENT_LAB');
+   assert.equal(event.revisedRevision,rev);assert.equal(s.revision,rev+1);
+   for(const k of ['board','footLab','leaderLab','combatLab','diceLab','hands','drawPile','orderSnapshot'])assert.deepEqual(s[k],before[k],k);
+   assert.equal(s.movementCorrection,null);
+   assert.equal(apply(s,cmd('REVISE_SECTION_MOVEMENT_LAB',s.revision)).code,'SECTION_MOVEMENT_REVISION_NOT_AVAILABLE');
+   run(move,moveFields);run('FINISH_SECTION_MOVEMENT_LAB');
+   assert.equal(project(s,'A').canReviseSectionMovement,false);
+  }
+  assert.deepEqual(replay(initial,log),s);
+ }
+});
