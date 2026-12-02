@@ -168,7 +168,7 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 </section>
 <div id="ancients-controls" hidden>
 <p id="ancients-next-action" role="status" aria-live="polite" style="font-weight:700"></p>
-<section id="ancients-dice-mode" hidden><p id="ancients-dice-mode-status" role="status" aria-live="polite"></p><p>El cambio requiere acuerdo antes de jugar la carta. Las tiradas automáticas de cartas, terreno, evasión y estampida siguen siendo digitales.</p><button id="ancients-propose-dice-mode" hidden disabled>Proponer cambio</button><button id="ancients-accept-dice-mode" hidden disabled>Aceptar propuesta</button><button id="ancients-reject-dice-mode" hidden disabled>Rechazar propuesta</button><p id="ancients-dice-mode-feedback" role="status" aria-live="polite"></p></section>
+<section id="ancients-dice-mode" hidden><p id="ancients-dice-mode-status" role="status" aria-live="polite"></p><p>El cambio requiere acuerdo antes de jugar la carta. En V43 Reagrupar y Yo soy Espartaco admiten dados físicos. Las tiradas automáticas de terreno, evasión y estampida siguen siendo digitales.</p><button id="ancients-propose-dice-mode" hidden disabled>Proponer cambio</button><button id="ancients-accept-dice-mode" hidden disabled>Aceptar propuesta</button><button id="ancients-reject-dice-mode" hidden disabled>Rechazar propuesta</button><p id="ancients-dice-mode-feedback" role="status" aria-live="polite"></p></section>
 <p id="ancients-banners" role="status" aria-live="polite"></p>
 <p id="ancients-objectives" role="status" aria-live="polite"></p>
 <p id="ancients-hand-count"></p>
@@ -176,6 +176,7 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 <label>Carta de mando propia (selector alternativo)<select id="ancients-card"></select></label>
 <p id="ancients-card-hint" role="status" aria-live="polite"></p>
 <button id="ancients-play" disabled>Jugar carta de mando</button>
+<section id="ancients-card-dice" hidden><p id="ancients-card-dice-status" role="status" aria-live="polite"></p><label id="ancients-card-dice-label" hidden>Símbolos en orden (LIGHT, MEDIUM, HEAVY, LEADER, FLAG, SWORDS), separados por espacios <input id="ancients-card-dice-faces" autocomplete="off" maxlength="1024" disabled></label><button id="ancients-card-dice-declare" hidden disabled>Declarar tirada</button><button id="ancients-card-dice-accept" hidden disabled>Aceptar tirada</button><button id="ancients-card-dice-reject" hidden disabled>Rechazar tirada</button><button id="ancients-card-dice-retry" hidden disabled>Repetir tirada</button><p id="ancients-card-dice-feedback" role="status"></p></section>
 <div id="ancients-order-controls" hidden>
 <label>Unidades propias a ordenar (selección múltiple)
 <select id="ancients-units" multiple size="6"></select></label>

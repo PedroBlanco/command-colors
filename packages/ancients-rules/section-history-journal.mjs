@@ -125,7 +125,7 @@ function validScenarioMetadata(s){
 /** Lab-only setup: server determines shuffled card inventory and scenario metadata. */
 export function initializeSectionHistoryLab({cardInstances,handSizes,board,sectorCells,scenario,scenarioObjectives,scenarioRules,
   startingSide='A',randomIndex=randomInt,movementUnitTypes=undefined,
-  movementTerrain=[],sectorPerspective='FIXED',enableLeaderLab=false,enableCombatLab=false,enableDiceLab=false,enableCasualtyLab=false,enableMoraleLab=false,enableRetreatLab=false,enableRetreatLeaderLab=false,enableLeaderEscapeLab=false,enableRampageLab=false,enableRampageLeaderLab=false,enableElephantRetreatLeaderLab=false,victoryTargets=null,enableCloseCombatLab=false,enableUnitEvadeLab=false,enableBattleBackLab=false,enableMomentumLab=false,enableBonusCloseLab=false,enableElephantCloseLab=false,enableSpecialCloseLab=false,enableSpecialFootLab=false,enableLoneLeaderCombatLab=false,enableDeckRecycleLab=false,enableLongHistoryLab=false,enableSelectionCardsLab=false,enableGroupCardsLab=false,enableAttackCardsLab=false,enableLeadershipCardsLab=false,enableFireCardsLab=false,enableMoveFireMoveLab=false,enableRallyLab=false,enableSpartacusLab=false,enableCounterAttackLab=false,enableFirstStrikeLab=false,enableRampageOwnershipLab=false,enableAttachedElephantRetreatLab=false,enableRequiredPhysicalRetryLab=false,enablePreserveMarshRetreatRoutesLab=false,enableRestrictCounterLeadershipFallbackLab=false,enableRequireCompleteCombatLab=false,enablePhysicalLeaderCheckLab=false,enableReviseSectionOrdersLab=false,enableReviseSectionMovementLab=false,enableAgreeDiceModeLab=false}={}) {
+  movementTerrain=[],sectorPerspective='FIXED',enableLeaderLab=false,enableCombatLab=false,enableDiceLab=false,enableCasualtyLab=false,enableMoraleLab=false,enableRetreatLab=false,enableRetreatLeaderLab=false,enableLeaderEscapeLab=false,enableRampageLab=false,enableRampageLeaderLab=false,enableElephantRetreatLeaderLab=false,victoryTargets=null,enableCloseCombatLab=false,enableUnitEvadeLab=false,enableBattleBackLab=false,enableMomentumLab=false,enableBonusCloseLab=false,enableElephantCloseLab=false,enableSpecialCloseLab=false,enableSpecialFootLab=false,enableLoneLeaderCombatLab=false,enableDeckRecycleLab=false,enableLongHistoryLab=false,enableSelectionCardsLab=false,enableGroupCardsLab=false,enableAttackCardsLab=false,enableLeadershipCardsLab=false,enableFireCardsLab=false,enableMoveFireMoveLab=false,enableRallyLab=false,enableSpartacusLab=false,enableCounterAttackLab=false,enableFirstStrikeLab=false,enableRampageOwnershipLab=false,enableAttachedElephantRetreatLab=false,enableRequiredPhysicalRetryLab=false,enablePreserveMarshRetreatRoutesLab=false,enableRestrictCounterLeadershipFallbackLab=false,enableRequireCompleteCombatLab=false,enablePhysicalLeaderCheckLab=false,enableReviseSectionOrdersLab=false,enableReviseSectionMovementLab=false,enableAgreeDiceModeLab=false,enablePhysicalCardDiceLab=false}={}) {
   if(scenario!==undefined&&!validScenarioMetadata(scenario))fail('INVALID_SECTION_SCENARIO_METADATA');
   const geometry=getBoardGeometry(scenario?.geometry);
   if(geometry.id===OFFICIAL_BOARD_GEOMETRY&&(!movementUnitTypes||!enableFirstStrikeLab||sectorPerspective!=='PLAYER_RELATIVE'))fail('OFFICIAL_GEOMETRY_REQUIRES_FULL_LAB');
@@ -177,7 +177,8 @@ export function initializeSectionHistoryLab({cardInstances,handSizes,board,secto
       typeof enablePhysicalLeaderCheckLab!=='boolean'||(enablePhysicalLeaderCheckLab&&!enableRequireCompleteCombatLab)||
       typeof enableReviseSectionOrdersLab!=='boolean'||(enableReviseSectionOrdersLab&&!enablePhysicalLeaderCheckLab)||
       typeof enableReviseSectionMovementLab!=='boolean'||(enableReviseSectionMovementLab&&!enableReviseSectionOrdersLab)||
-      typeof enableAgreeDiceModeLab!=='boolean'||(enableAgreeDiceModeLab&&!enableReviseSectionMovementLab)))fail('INVALID_SECTION_HISTORY_SETUP');
+      typeof enableAgreeDiceModeLab!=='boolean'||(enableAgreeDiceModeLab&&!enableReviseSectionMovementLab)||
+      typeof enablePhysicalCardDiceLab!=='boolean'||(enablePhysicalCardDiceLab&&!enableAgreeDiceModeLab)))fail('INVALID_SECTION_HISTORY_SETUP');
   const pieces=[...board.units.map(x=>({...x,kind:'UNIT'})),...board.leaders.map(x=>({...x,kind:'LEADER'}))];
   if(!pieces.every(x=>isRecord(x)&&validId(x.id)&&SIDES.includes(x.side)&&goodLoc(x,geometry))||
     !same(pieces.map(x=>x.id))||!same(board.units.map(loc))||!same(board.leaders.map(loc))||
@@ -208,12 +209,13 @@ export function initializeSectionHistoryLab({cardInstances,handSizes,board,secto
       terrain:copy(movementTerrain)};
     if(enableLeaderLab)state.leaderLab={movedLeaderIds:[],joinedUnitIds:[]};
     if(enableCombatLab)state.combatLab={movementClosed:false,movement:{},plan:null};
-    if(enableDiceLab)state.diceLab=initializeSectionDiceLab(state.footLab.unitTypes,{casualties:enableCasualtyLab,morale:enableMoraleLab,retreat:enableRetreatLab,retreatLeaders:enableRetreatLeaderLab,leaderEscape:enableLeaderEscapeLab,rampage:enableRampageLab,rampageLeaders:enableRampageLeaderLab,elephantRetreatLeaders:enableElephantRetreatLeaderLab,victoryTargets,closeCombat:enableCloseCombatLab,unitEvade:enableUnitEvadeLab,battleBack:enableBattleBackLab,momentum:enableMomentumLab,bonusClose:enableBonusCloseLab,elephantClose:enableElephantCloseLab,specialClose:enableSpecialCloseLab,specialFoot:enableSpecialFootLab,loneLeaderCombat:enableLoneLeaderCombatLab,deckRecycle:enableDeckRecycleLab,longHistory:enableLongHistoryLab,selectionCards:enableSelectionCardsLab,groupCards:enableGroupCardsLab,attackCards:enableAttackCardsLab,leadershipCards:enableLeadershipCardsLab,fireCards:enableFireCardsLab,moveFireMove:enableMoveFireMoveLab,rally:enableRallyLab,spartacus:enableSpartacusLab,counterAttack:enableCounterAttackLab,firstStrike:enableFirstStrikeLab,marsh:movementTerrain.some(t=>t.kind==='MARSH'),rampageOwnership:enableRampageOwnershipLab,attachedElephantRetreat:enableAttachedElephantRetreatLab,requirePhysicalRetry:enableRequiredPhysicalRetryLab,preserveMarshRetreatRoutes:enablePreserveMarshRetreatRoutesLab,restrictCounterLeadershipFallback:enableRestrictCounterLeadershipFallbackLab,requireCompleteCombat:enableRequireCompleteCombatLab,physicalLeaderCheck:enablePhysicalLeaderCheckLab,reviseSectionOrders:enableReviseSectionOrdersLab,reviseSectionMovement:enableReviseSectionMovementLab,agreeDiceMode:enableAgreeDiceModeLab});
+    if(enableDiceLab)state.diceLab=initializeSectionDiceLab(state.footLab.unitTypes,{casualties:enableCasualtyLab,morale:enableMoraleLab,retreat:enableRetreatLab,retreatLeaders:enableRetreatLeaderLab,leaderEscape:enableLeaderEscapeLab,rampage:enableRampageLab,rampageLeaders:enableRampageLeaderLab,elephantRetreatLeaders:enableElephantRetreatLeaderLab,victoryTargets,closeCombat:enableCloseCombatLab,unitEvade:enableUnitEvadeLab,battleBack:enableBattleBackLab,momentum:enableMomentumLab,bonusClose:enableBonusCloseLab,elephantClose:enableElephantCloseLab,specialClose:enableSpecialCloseLab,specialFoot:enableSpecialFootLab,loneLeaderCombat:enableLoneLeaderCombatLab,deckRecycle:enableDeckRecycleLab,longHistory:enableLongHistoryLab,selectionCards:enableSelectionCardsLab,groupCards:enableGroupCardsLab,attackCards:enableAttackCardsLab,leadershipCards:enableLeadershipCardsLab,fireCards:enableFireCardsLab,moveFireMove:enableMoveFireMoveLab,rally:enableRallyLab,spartacus:enableSpartacusLab,counterAttack:enableCounterAttackLab,firstStrike:enableFirstStrikeLab,marsh:movementTerrain.some(t=>t.kind==='MARSH'),rampageOwnership:enableRampageOwnershipLab,attachedElephantRetreat:enableAttachedElephantRetreatLab,requirePhysicalRetry:enableRequiredPhysicalRetryLab,preserveMarshRetreatRoutes:enablePreserveMarshRetreatRoutesLab,restrictCounterLeadershipFallback:enableRestrictCounterLeadershipFallbackLab,requireCompleteCombat:enableRequireCompleteCombatLab,physicalLeaderCheck:enablePhysicalLeaderCheckLab,reviseSectionOrders:enableReviseSectionOrdersLab,reviseSectionMovement:enableReviseSectionMovementLab,agreeDiceMode:enableAgreeDiceModeLab,physicalCardDice:enablePhysicalCardDiceLab});
   }else if(enableLeaderLab||enableCombatLab||!Array.isArray(movementTerrain)||movementTerrain.length>0){
     fail('FOOT_TERRAIN_REQUIRES_FOOT_LAB');
   }
   if(state.diceLab?.version>=41)state.movementCorrection=null;
   if(state.diceLab?.version>=42)state.diceModeAgreement={mode:'DIGITAL',proposal:null};
+  if(state.diceLab?.version>=43)state.cardDicePhysical=null;
   if(scenarioObjectives!==undefined){
     const objectives={rules:copy(scenarioObjectives),claimed:[]};
     if(!state.diceLab?.victoryTargets||!validScenarioObjectives(objectives,state.footLab.terrain,geometry.id))fail('INVALID_SECTION_SCENARIO_OBJECTIVES');
@@ -712,6 +714,58 @@ function projectDiceModeAgreement(state,side){
     canAccept:open&&!!p&&p.side!==side,canReject:open&&!!p};
 }
 
+// V43 shared declaration/review protocol for the two card dice stages.
+const CARD_DICE_COMMANDS=['DECLARE_SECTION_CARD_PHYSICAL_LAB','REVIEW_SECTION_CARD_PHYSICAL_LAB','RETRY_SECTION_CARD_PHYSICAL_LAB'];
+function requiredCardDiceField(state){
+  if(state.phase!=='ASSIGN_ORDERS'||state.diceModeAgreement?.mode!=='PHYSICAL')return null;
+  const effect=effectiveSectionCard(state);
+  return effect==='I_AM_SPARTACUS'?'spartacusFaces':
+    effect==='RALLY'&&state.board.leaders.some(l=>l.side===state.turn)?'rallyFaces':null;
+}
+function assertCardDicePhysical(state){
+  if(!(state.diceLab?.version>=43)){
+    if(Object.hasOwn(state,'cardDicePhysical'))fail('INVALID_CARD_DICE_STATE');
+    return;
+  }
+  const p=state.cardDicePhysical,field=requiredCardDiceField(state);
+  if(p===null){
+    if(field&&!Array.isArray(state.diceLab[field]))fail('INVALID_CARD_DICE_STATE');
+    return;
+  }
+  if(!isRecord(p)||Object.keys(p).length!==3||!field||p.field!==field||
+     state.diceLab[field]!==null||!['AWAITING_DECLARATION','AWAITING_OPPONENT','DISPUTED'].includes(p.review)||
+     !(p.review==='AWAITING_DECLARATION'?p.faces===null:
+       Array.isArray(p.faces)&&p.faces.length===state.handAtPlay.cards.length&&p.faces.every(f=>ANCIENTS_BATTLE_DIE_FACES.includes(f))))
+    fail('INVALID_CARD_DICE_STATE');
+}
+function applyCardDicePhysical(state,next,command){
+  const p=state.cardDicePhysical,side=command.actor,own=side===state.turn;
+  if(!(state.diceLab?.version>=43)||!p||state.phase!=='ASSIGN_ORDERS')return reject('CARD_DICE_NOT_AVAILABLE');
+  if(command.type==='DECLARE_SECTION_CARD_PHYSICAL_LAB'){
+    if(!own||p.review!=='AWAITING_DECLARATION')return reject('CARD_DICE_NOT_AVAILABLE');
+    if(!Array.isArray(command.faces)||command.faces.length!==state.handAtPlay.cards.length||
+       !command.faces.every(f=>ANCIENTS_BATTLE_DIE_FACES.includes(f)))return reject('INVALID_CARD_DICE_DECLARATION');
+    next.cardDicePhysical={field:p.field,review:'AWAITING_OPPONENT',faces:copy(command.faces)};
+    return {accepted:true,event:{kind:'SECTION_CARD_PHYSICAL_DECLARED_LAB',side,field:p.field,faces:copy(command.faces)}};
+  }
+  if(command.type==='REVIEW_SECTION_CARD_PHYSICAL_LAB'){
+    if(own||p.review!=='AWAITING_OPPONENT'||typeof command.accept!=='boolean')return reject('CARD_DICE_REVIEW_NOT_AVAILABLE');
+    if(command.accept){next.diceLab[p.field]=copy(p.faces);next.cardDicePhysical=null;}
+    else next.cardDicePhysical.review='DISPUTED';
+    return {accepted:true,event:{kind:'SECTION_CARD_PHYSICAL_REVIEWED_LAB',side,field:p.field,accepted:command.accept}};
+  }
+  if(command.type!=='RETRY_SECTION_CARD_PHYSICAL_LAB'||!own||p.review!=='DISPUTED')return reject('CARD_DICE_NOT_AVAILABLE');
+  next.cardDicePhysical={field:p.field,review:'AWAITING_DECLARATION',faces:null};
+  return {accepted:true,event:{kind:'SECTION_CARD_PHYSICAL_RETRY_LAB',side,field:p.field}};
+}
+function projectCardDicePhysical(state,side){
+  const p=state.cardDicePhysical;
+  if(!p)return null;
+  const own=side===state.turn,active=!sectionVictory(state)?.winner&&state.revision<sectionHistoryCommandLimit(state);
+  return {...copy(p),count:state.handAtPlay.cards.length,canDeclare:active&&own&&p.review==='AWAITING_DECLARATION',
+    canReview:active&&!own&&p.review==='AWAITING_OPPONENT',canRetry:active&&own&&p.review==='DISPUTED'};
+}
+
 export function assertSectionHistoryLab(s){
   if(!isRecord(s)||s.kind!==SECTION_HISTORY_LAB_KIND||s.schemaVersion!==1||
      !Number.isSafeInteger(s.revision)||s.revision<0||!SIDES.includes(s.turn)||
@@ -806,6 +860,7 @@ export function assertSectionHistoryLab(s){
   if(Object.hasOwn(s,'diceLab'))assertSectionDiceLab(s);
   assertMovementCorrection(s);
   assertDiceModeAgreement(s);
+  assertCardDicePhysical(s);
   if((s.phase==='AWAIT_CARD')!== (s.activeCard===null)||
      (s.phase==='AWAIT_CARD'&&(s.cardPlay!==null||s.handAtPlay!==null||s.orderSnapshot!==null))||
      (s.phase!=='AWAIT_CARD'&&(!isRecord(s.cardPlay)||!isRecord(s.handAtPlay)))||
@@ -827,10 +882,11 @@ export function applySectionHistoryLabCommand(state,command={}){
   // All other commands require the acting side.
   const actingSide=SECTION_DICE_COMMANDS.includes(command.type)?sectionCombatSide(state):state.turn;
   if(state.diceLab?.marshPending&&command.type!=='EVADE_SECTION_LEADER_LAB')return reject('MARSH_LEADER_EVASION_PENDING');
-  if(command.actor!==actingSide&&!(state.diceLab?.version>=42&&DICE_MODE_COMMANDS.includes(command.type))&&!['REVIEW_SECTION_RANGED_PHYSICAL_LAB','REVIEW_SECTION_LEADER_PHYSICAL_LAB',
+  if(command.actor!==actingSide&&!(state.diceLab?.version>=43&&command.type==='REVIEW_SECTION_CARD_PHYSICAL_LAB')&&!(state.diceLab?.version>=42&&DICE_MODE_COMMANDS.includes(command.type))&&!['REVIEW_SECTION_RANGED_PHYSICAL_LAB','REVIEW_SECTION_LEADER_PHYSICAL_LAB',
     'EVADE_SECTION_LEADER_LAB','CHOOSE_SECTION_ELEPHANT_RED_LAB','CHOOSE_SECTION_MORALE_LAB','RETREAT_SECTION_UNIT_LAB','EVADE_SECTION_RAMPAGE_LEADER_LAB','DECLINE_SECTION_BATTLE_BACK_LAB','ACCEPT_SECTION_BATTLE_BACK_LAB','CHOOSE_SECTION_UNIT_EVADE_LAB','ACCEPT_SECTION_FIRST_STRIKE_LAB','DECLINE_SECTION_FIRST_STRIKE_LAB'].includes(command.type)&&
     !(state.diceLab?.version>=33&&command.type==='ROLL_SECTION_ELEPHANT_RAMPAGE_LAB'))
     return reject('NOT_YOUR_TURN');
+  if(state.cardDicePhysical&&!CARD_DICE_COMMANDS.includes(command.type))return reject('CARD_DICE_DECISION_PENDING');
   if(state.diceLab?.leaderPhysical&&!['REVIEW_SECTION_LEADER_PHYSICAL_LAB','RETRY_SECTION_LEADER_PHYSICAL_LAB'].includes(command.type))return reject('LEADER_PHYSICAL_DECISION_PENDING');
   if(state.diceLab?.version>=24&&effectiveSectionCard(state)==='CLASH_OF_SHIELDS'&&['MOVE_SECTION_FOOT_PATH_V2','MOVE_SECTION_MOUNTED_PATH_V1','MOVE_SECTION_LEADER_PATH_V1'].includes(command.type))return reject('CLASH_MOVEMENT_FORBIDDEN');
   if(state.diceLab?.darken&&['MOVE_SECTION_FOOT_PATH_V2','MOVE_SECTION_MOUNTED_PATH_V1','MOVE_SECTION_LEADER_PATH_V1'].includes(command.type))return reject('DARKEN_MOVEMENT_FORBIDDEN');
@@ -849,6 +905,10 @@ export function applySectionHistoryLabCommand(state,command={}){
   let publicEvent;
   if(state.diceLab?.marshPending){
     const result=resolveMarshLeaderEvasion(state,next,command);
+    if(!result.accepted)return result;
+    publicEvent=result.event;
+  }else if(CARD_DICE_COMMANDS.includes(command.type)){
+    const result=applyCardDicePhysical(state,next,command);
     if(!result.accepted)return result;
     publicEvent=result.event;
   }else if(DICE_MODE_COMMANDS.includes(command.type)){
@@ -878,14 +938,24 @@ export function applySectionHistoryLabCommand(state,command={}){
       next.diceModeAgreement.proposal=null;
     }
     if(next.diceLab?.version>=28&&effect==='RALLY'&&next.board.leaders.some(l=>l.side===side)){
-      const draw=sectionRollIndex(next.diceLab.key,'section_rally_'+(state.revision+1));
-      next.diceLab.rallyFaces=Array.from({length:next.handAtPlay.cards.length},()=>ANCIENTS_BATTLE_DIE_FACES[draw(6)]);
-      publicEvent.rallyFaces=copy(next.diceLab.rallyFaces);
+      if(next.diceLab.version>=43&&next.diceModeAgreement.mode==='PHYSICAL'){
+        next.cardDicePhysical={field:'rallyFaces',review:'AWAITING_DECLARATION',faces:null};
+        publicEvent.cardDiceRequired={field:'rallyFaces',count:next.handAtPlay.cards.length};
+      }else{
+        const draw=sectionRollIndex(next.diceLab.key,'section_rally_'+(state.revision+1));
+        next.diceLab.rallyFaces=Array.from({length:next.handAtPlay.cards.length},()=>ANCIENTS_BATTLE_DIE_FACES[draw(6)]);
+        publicEvent.rallyFaces=copy(next.diceLab.rallyFaces);
+      }
     }
     if(next.diceLab?.version>=29&&effect==='I_AM_SPARTACUS'){
-      const draw=sectionRollIndex(next.diceLab.key,'section_spartacus_'+(state.revision+1));
-      next.diceLab.spartacusFaces=Array.from({length:next.handAtPlay.cards.length},()=>ANCIENTS_BATTLE_DIE_FACES[draw(6)]);
-      publicEvent.spartacusFaces=copy(next.diceLab.spartacusFaces);
+      if(next.diceLab.version>=43&&next.diceModeAgreement.mode==='PHYSICAL'){
+        next.cardDicePhysical={field:'spartacusFaces',review:'AWAITING_DECLARATION',faces:null};
+        publicEvent.cardDiceRequired={field:'spartacusFaces',count:next.handAtPlay.cards.length};
+      }else{
+        const draw=sectionRollIndex(next.diceLab.key,'section_spartacus_'+(state.revision+1));
+        next.diceLab.spartacusFaces=Array.from({length:next.handAtPlay.cards.length},()=>ANCIENTS_BATTLE_DIE_FACES[draw(6)]);
+        publicEvent.spartacusFaces=copy(next.diceLab.spartacusFaces);
+      }
     }
   }else if(['ASSIGN_SECTION_ORDERS','ASSIGN_SECTION_RALLY_LAB'].includes(command.type)){
     if(state.phase!=='ASSIGN_ORDERS')return reject('WRONG_PHASE');
@@ -1405,7 +1475,7 @@ function canReviseSectionOrders(state,side){
 }
 
 function projectedOrderSelection(state,side){
-  if(state.turn!==side||state.phase!=='ASSIGN_ORDERS')return null;
+  if(state.turn!==side||state.phase!=='ASSIGN_ORDERS'||state.cardDicePhysical)return null;
   const special=currentSelectionCard(state,side);
   if(special)return special;
   const rule=BASE_SECTION_CARD_LIMITS[effectiveSectionCard(state)];
@@ -1442,6 +1512,7 @@ export function projectSectionHistoryLab(state,side){
     ...(state.diceLab?.version>=40?{canReviseSectionOrders:canReviseSectionOrders(state,side)}:{}),
     ...(state.diceLab?.version>=41?{canReviseSectionMovement:canReviseSectionMovement(state,side)}:{}),
     ...(state.diceLab?.version>=42?{diceModeAgreement:projectDiceModeAgreement(state,side)}:{}),
+    ...(state.diceLab?.version>=43?{cardDicePhysical:projectCardDicePhysical(state,side)}:{}),
     ...(selection?{selectionCard:selection}:{}),
     ...(state.footLab?{
       board:state.board.units.map(u=>({

@@ -22,6 +22,10 @@ const deckFeedbackSlots=Object.freeze({
   'ancients-finish-movement':'ancients-combat-feedback',
   'ancients-revise-orders':'ancients-combat-feedback',
   'ancients-revise-movement':'ancients-combat-feedback',
+  'ancients-card-dice-declare':'ancients-card-dice-feedback',
+  'ancients-card-dice-accept':'ancients-card-dice-feedback',
+  'ancients-card-dice-reject':'ancients-card-dice-feedback',
+  'ancients-card-dice-retry':'ancients-card-dice-feedback',
   'ancients-propose-dice-mode':'ancients-dice-mode-feedback',
   'ancients-accept-dice-mode':'ancients-dice-mode-feedback',
   'ancients-reject-dice-mode':'ancients-dice-mode-feedback',
@@ -184,6 +188,8 @@ function ancientsNextAction(state){
   const step=(side,label)=>({side,label});
   if(d?.victory?.winner)return step(null,'Partida terminada.');
   if(state.historyLimitReached)return step(null,'Límite del diario alcanzado.');
+  const cardDice=state.cardDicePhysical;
+  if(cardDice)return step(cardDice.review==='AWAITING_OPPONENT'?other(turn):turn,cardDice.review==='AWAITING_OPPONENT'?'Revisar los dados físicos de la carta.':cardDice.review==='DISPUTED'?'Repetir la tirada rechazada de la carta.':'Declarar los dados físicos de la carta.');
   if(d?.marshPending)return step(state.leaders?.find(l=>l.id===d.marshPending.leaderId)?.side??turn,'Resolver la evasión del líder en marisma.');
   if(d?.firstStrikePending)return step(other(turn),'Decidir si juega Primer golpe.');
   if(d?.unitEvadePending)return step(defender,'Decidir si la unidad evade o permanece.');
@@ -438,11 +444,26 @@ function renderAncientsActivity(state,moveIds=[],leaderMoveIds=[],attackIds=[]){
 
 // Presentation only; existing command permissions remain authoritative.
 // Defensive decisions do not belong exclusively to the turn owner.
+let ancientsCardDiceScope='';
+function renderAncientsCardDice(state){
+  const p=state?.status==='LAB_ONLY'?state.cardDicePhysical:null;
+  el('ancients-card-dice').hidden=!p;
+  el('ancients-card-dice-status').textContent=p?(p.field==='rallyFaces'?'Reagrupar':'Yo soy Espartaco')+': '+p.count+' dados. '+(p.faces?'Declaración: '+p.faces.join(', ')+'. ':'')+(p.review==='DISPUTED'?'Declaración rechazada.':p.review==='AWAITING_OPPONENT'?'Pendiente de revisión.':'Pendiente de declaración.'):'';
+  const input=el('ancients-card-dice-faces');
+  const scope=p?[state.matchId,state.you,state.revision].join(':'):'';
+  if(ancientsCardDiceScope!==scope){input.value='';ancientsCardDiceScope=scope;}
+  input.disabled=!p?.canDeclare;
+  el('ancients-card-dice-label').hidden=!p?.canDeclare;
+  for(const [id,allowed] of [['declare',p?.canDeclare],['accept',p?.canReview],['reject',p?.canReview],['retry',p?.canRetry]]){
+    const button=el('ancients-card-dice-'+id);button.hidden=button.disabled=!allowed;
+  }
+}
+
 function renderAncientsDiceMode(state){
   const a=state?.status==='LAB_ONLY'?state.diceModeAgreement:null;
   const panel=el('ancients-dice-mode'),p=a?.proposal;
   panel.hidden=!a;
-  const names={DIGITAL:'digitales',PHYSICAL:'físicos (combate y comprobaciones de líder)'};
+  const names={DIGITAL:'digitales',PHYSICAL:'físicos (combate, comprobaciones de líder y cartas compatibles)'};
   el('ancients-dice-mode-status').textContent=a?'Dados acordados: '+names[a.mode]+'.'+
     (p?' '+(p.side===state.you?'Has propuesto':'El adversario propone')+' dados '+names[p.mode]+'.':''):'';
   const propose=el('ancients-propose-dice-mode'),accept=el('ancients-accept-dice-mode'),reject=el('ancients-reject-dice-mode');
@@ -460,8 +481,9 @@ function renderAncientsPhaseControls(state,{mayRoll=false,canMove=false,hasLeade
   const review=state?.diceLab?.pending?.review==='AWAITING_OPPONENT';
   const show=(id,value)=>{el(id).hidden=!value;};
   renderAncientsDiceMode(state);
+  renderAncientsCardDice(state);
   show('ancients-play',own&&state.phase==='AWAIT_CARD');
-  show('ancients-order-controls',own&&state.phase==='ASSIGN_ORDERS');
+  show('ancients-order-controls',own&&state.phase==='ASSIGN_ORDERS'&&!state.cardDicePhysical);
   show('ancients-leader-move-controls',resolution&&canMove&&hasLeaderMove);
   show('ancients-route-controls',resolution&&canMove);
   show('ancients-route-status',resolution&&canMove);
@@ -1569,6 +1591,10 @@ action('ancients-move',()=>{
 });
 action('ancients-revise-orders',()=>sendAncients('REVISE_SECTION_ORDERS_LAB'));
 action('ancients-revise-movement',()=>sendAncients('REVISE_SECTION_MOVEMENT_LAB'));
+action('ancients-card-dice-declare',()=>sendAncients('DECLARE_SECTION_CARD_PHYSICAL_LAB',{faces:el('ancients-card-dice-faces').value.toUpperCase().trim().split(/[\s,;]+/).filter(Boolean)}));
+action('ancients-card-dice-accept',()=>sendAncients('REVIEW_SECTION_CARD_PHYSICAL_LAB',{accept:true}));
+action('ancients-card-dice-reject',()=>sendAncients('REVIEW_SECTION_CARD_PHYSICAL_LAB',{accept:false}));
+action('ancients-card-dice-retry',()=>sendAncients('RETRY_SECTION_CARD_PHYSICAL_LAB'));
 action('ancients-propose-dice-mode',()=>sendAncients('PROPOSE_SECTION_DICE_MODE_LAB',{mode:cached.diceModeAgreement?.mode==='DIGITAL'?'PHYSICAL':'DIGITAL'}));
 action('ancients-accept-dice-mode',()=>sendAncients('REVIEW_SECTION_DICE_MODE_LAB',{accept:true}));
 action('ancients-reject-dice-mode',()=>sendAncients('REVIEW_SECTION_DICE_MODE_LAB',{accept:false}));

@@ -2611,3 +2611,32 @@ test('V42 bilateral dice agreement is public, expires at card play and gates rol
   assert.deepEqual(replay(initial,log),s);
  }
 });
+
+test('V43 physical card dice share a reviewed declaration and replay protocol',()=>{
+ for(const card of ['RALLY','I_AM_SPARTACUS']){
+  const c=tacticalCardSetup(card,true,10);
+  Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:true,enableRequiredPhysicalRetryLab:true,enablePreserveMarshRetreatRoutesLab:true,enableRestrictCounterLeadershipFallbackLab:true,enableRequireCompleteCombatLab:true,enablePhysicalLeaderCheckLab:true,enableReviseSectionOrdersLab:true,enableReviseSectionMovementLab:true,enableAgreeDiceModeLab:true,enablePhysicalCardDiceLab:true,victoryTargets:{A:9,B:9}});
+  c.board.leaders=[{id:'a_leader',side:'A',col:2,row:4}];
+  const initial=init(c);let s=initial;const log=[];
+  const run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),result=apply(s,command);assert.equal(result.accepted,true,type+': '+result.code);log.push(command);s=result.nextState;return result.publicEvent;};
+  run('PROPOSE_SECTION_DICE_MODE_LAB',{mode:'PHYSICAL'});
+  run('REVIEW_SECTION_DICE_MODE_LAB',{accept:true},'B');
+  run('PLAY_SECTION_CARD',{cardInstanceId:initial.hands.A[0].instanceId});
+  assert.equal(s.diceLab.version,43);
+  const field=card==='RALLY'?'rallyFaces':'spartacusFaces',count=s.handAtPlay.cards.length;
+  assert.equal(s.diceLab[field],null);assert.equal(project(s,'A').cardDicePhysical.canDeclare,true);
+  assert.equal(project(s,'A').selectionCard,undefined);
+  assert.equal(apply(s,cmd('ASSIGN_SECTION_ORDERS',s.revision,{unitIds:[],leaderIds:[]})).code,'CARD_DICE_DECISION_PENDING');
+  assert.equal(apply(s,cmd('DECLARE_SECTION_CARD_PHYSICAL_LAB',s.revision,{faces:[]})).code,'INVALID_CARD_DICE_DECLARATION');
+  run('DECLARE_SECTION_CARD_PHYSICAL_LAB',{faces:Array(count).fill('FLAG')});
+  assert.equal(project(s,'B').cardDicePhysical.canReview,true);
+  assert.equal(apply(s,cmd('REVIEW_SECTION_CARD_PHYSICAL_LAB',s.revision,{accept:true})).code,'CARD_DICE_REVIEW_NOT_AVAILABLE');
+  run('REVIEW_SECTION_CARD_PHYSICAL_LAB',{accept:false},'B');
+  run('RETRY_SECTION_CARD_PHYSICAL_LAB');
+  run('DECLARE_SECTION_CARD_PHYSICAL_LAB',{faces:Array(count).fill('LEADER')});
+  run('REVIEW_SECTION_CARD_PHYSICAL_LAB',{accept:true},'B');
+  assert.equal(s.cardDicePhysical,null);assert.deepEqual(s.diceLab[field],Array(count).fill('LEADER'));
+  assert.ok(project(s,'A').selectionCard);
+  assert.deepEqual(replay(initial,log),s);
+ }
+});
