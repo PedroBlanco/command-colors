@@ -22,6 +22,9 @@ const deckFeedbackSlots=Object.freeze({
   'ancients-finish-movement':'ancients-combat-feedback',
   'ancients-revise-orders':'ancients-combat-feedback',
   'ancients-revise-movement':'ancients-combat-feedback',
+  'ancients-propose-dice-mode':'ancients-dice-mode-feedback',
+  'ancients-accept-dice-mode':'ancients-dice-mode-feedback',
+  'ancients-reject-dice-mode':'ancients-dice-mode-feedback',
   'ancients-reserve-deploy':'ancients-reserve-feedback','ancients-exit-unit':'ancients-exit-feedback',
   'ancients-prepare-ranged':'ancients-combat-feedback',
   'ancients-cancel-ranged':'ancients-combat-feedback',
@@ -435,12 +438,28 @@ function renderAncientsActivity(state,moveIds=[],leaderMoveIds=[],attackIds=[]){
 
 // Presentation only; existing command permissions remain authoritative.
 // Defensive decisions do not belong exclusively to the turn owner.
+function renderAncientsDiceMode(state){
+  const a=state?.status==='LAB_ONLY'?state.diceModeAgreement:null;
+  const panel=el('ancients-dice-mode'),p=a?.proposal;
+  panel.hidden=!a;
+  const names={DIGITAL:'digitales',PHYSICAL:'físicos (combate y comprobaciones de líder)'};
+  el('ancients-dice-mode-status').textContent=a?'Dados acordados: '+names[a.mode]+'.'+
+    (p?' '+(p.side===state.you?'Has propuesto':'El adversario propone')+' dados '+names[p.mode]+'.':''):'';
+  const propose=el('ancients-propose-dice-mode'),accept=el('ancients-accept-dice-mode'),reject=el('ancients-reject-dice-mode');
+  propose.hidden=propose.disabled=!a?.canPropose;
+  propose.textContent=a?.mode==='DIGITAL'?'Proponer dados físicos':'Proponer dados digitales';
+  accept.hidden=accept.disabled=!a?.canAccept;
+  reject.hidden=reject.disabled=!a?.canReject;
+  reject.textContent=p?.side===state?.you?'Retirar propuesta':'Rechazar propuesta';
+}
+
 function renderAncientsPhaseControls(state,{mayRoll=false,canMove=false,hasLeaderMove=false,hasAttacks=false}={}){
   const active=state?.status==='LAB_ONLY'&&!state.historyLimitReached&&!state.diceLab?.victory?.winner;
   const own=active&&state.turn===state.you;
   const resolution=own&&state.phase==='LAB_RESOLUTION_PENDING';
   const review=state?.diceLab?.pending?.review==='AWAITING_OPPONENT';
   const show=(id,value)=>{el(id).hidden=!value;};
+  renderAncientsDiceMode(state);
   show('ancients-play',own&&state.phase==='AWAIT_CARD');
   show('ancients-order-controls',own&&state.phase==='ASSIGN_ORDERS');
   show('ancients-leader-move-controls',resolution&&canMove&&hasLeaderMove);
@@ -753,18 +772,22 @@ function renderAncients() {
     ?dice.canChooseUnitEvade?'Elige permanecer o evadir antes de la tirada.':'El defensor debe decidir antes de tirar.'
     :'';
   const mayRoll=!!dice&&!stopped&&!marshPending&&(dice.combatSide??cached.turn)===cached.you&&!!plan&&!pending&&!dice.unitEvadePending&&!dice.firstStrikePending;
-  el('ancients-roll-digital').disabled=!mayRoll;
-  el('ancients-declare-physical').disabled=!mayRoll;
+  const mode=cached.diceModeAgreement?.mode;
+  const digitalAllowed=mode!=='PHYSICAL',physicalAllowed=mode!=='DIGITAL';
+  el('ancients-roll-digital').disabled=!mayRoll||!digitalAllowed;
+  el('ancients-roll-digital').hidden=!digitalAllowed;
+  el('ancients-declare-physical').disabled=!mayRoll||!physicalAllowed;
+  el('ancients-physical-inputs').hidden=!physicalAllowed;
   const rerollField=el('ancients-elephant-rerolls');
   const repeats=!!plan?.elephantAttack&&plan.swordsHit&&!plan.evadePath?.length;
   el('ancients-elephant-reroll-controls').hidden=!repeats;
-  rerollField.disabled=!mayRoll||!repeats;
+  rerollField.disabled=!mayRoll||!physicalAllowed||!repeats;
   if(!repeats||pending)rerollField.value='';
   el('ancients-elephant-red-controls').hidden=!dice?.elephantRedPending;
   el('ancients-elephant-red-ignore').disabled=stopped||!dice?.canChooseElephantRed;
   el('ancients-elephant-red-accept').disabled=stopped||!dice?.canChooseElephantRed;
   for(let i=1;i<=7;i++){
-    el('ancients-physical-die-'+i).disabled=!mayRoll||i>(plan?.diceCount??0);
+    el('ancients-physical-die-'+i).disabled=!mayRoll||!physicalAllowed||i>(plan?.diceCount??0);
     if(i>1)el('ancients-physical-die-'+i+'-label').hidden=i>(plan?.diceCount??0);
   }
   const first=dice?.firstStrikePending;
@@ -803,10 +826,10 @@ function renderAncients() {
   el('ancients-accept-physical').disabled=stopped||!dice?.canReview;
   el('ancients-dispute-physical').disabled=stopped||!dice?.canReview;
   el('ancients-finalize-ranged').disabled=stopped||!dice?.canFinalize;
-  el('ancients-roll-leader').disabled=stopped||!dice?.canRollLeader;
+  el('ancients-roll-leader').disabled=stopped||!digitalAllowed||!dice?.canRollLeader;
   el('ancients-roll-leader').hidden=!dice?.banners;
   const leaderPhysical=dice?.leaderPhysical,leaderCount=dice?.leaderDiceCount;
-  const mayDeclareLeader=!stopped&&dice?.canRollLeader&&[1,2].includes(leaderCount);
+  const mayDeclareLeader=!stopped&&physicalAllowed&&dice?.canRollLeader&&[1,2].includes(leaderCount);
   el('ancients-leader-physical-controls').hidden=!mayDeclareLeader&&!leaderPhysical;
   el('ancients-leader-physical-inputs').hidden=!mayDeclareLeader;
   el('ancients-leader-die-2-label').hidden=leaderCount!==2;
@@ -1546,6 +1569,9 @@ action('ancients-move',()=>{
 });
 action('ancients-revise-orders',()=>sendAncients('REVISE_SECTION_ORDERS_LAB'));
 action('ancients-revise-movement',()=>sendAncients('REVISE_SECTION_MOVEMENT_LAB'));
+action('ancients-propose-dice-mode',()=>sendAncients('PROPOSE_SECTION_DICE_MODE_LAB',{mode:cached.diceModeAgreement?.mode==='DIGITAL'?'PHYSICAL':'DIGITAL'}));
+action('ancients-accept-dice-mode',()=>sendAncients('REVIEW_SECTION_DICE_MODE_LAB',{accept:true}));
+action('ancients-reject-dice-mode',()=>sendAncients('REVIEW_SECTION_DICE_MODE_LAB',{accept:false}));
 action('ancients-finish-movement',()=>sendAncients('FINISH_SECTION_MOVEMENT_LAB'));
 el('ancients-ranged-choice').addEventListener('change',()=>renderAncients());
 action('ancients-prepare-ranged',()=>{

@@ -8,6 +8,8 @@ export const ANCIENTS_LAB_COMMAND_FIELDS=Object.freeze({
   ASSIGN_SECTION_ORDERS:['unitIds','leaderIds'],
   REVISE_SECTION_ORDERS_LAB:[],
   REVISE_SECTION_MOVEMENT_LAB:[],
+  PROPOSE_SECTION_DICE_MODE_LAB:['mode'],
+  REVIEW_SECTION_DICE_MODE_LAB:['accept'],
   ASSIGN_SECTION_RALLY_LAB:['allocations'],
   DEPLOY_SCENARIO_RESERVE:['section','placements','leaderUnitId'],
   EXIT_SCENARIO_UNIT:['unitId','path'],

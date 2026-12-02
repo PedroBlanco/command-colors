@@ -2585,3 +2585,29 @@ test('V41 rectifies last ordinary movement, including carried leader, without re
   assert.deepEqual(replay(initial,log),s);
  }
 });
+
+test('V42 bilateral dice agreement is public, expires at card play and gates rolls',()=>{
+ for(const mode of ['DIGITAL','PHYSICAL']){
+  const c=tacticalCardSetup('ORDER_2_LEFT',true,4);
+  Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:true,enableRequiredPhysicalRetryLab:true,enablePreserveMarshRetreatRoutesLab:true,enableRestrictCounterLeadershipFallbackLab:true,enableRequireCompleteCombatLab:true,enablePhysicalLeaderCheckLab:true,enableReviseSectionOrdersLab:true,enableReviseSectionMovementLab:true,enableAgreeDiceModeLab:true,victoryTargets:{A:9,B:9}});
+  const initial=init(c);let s=initial;const log=[];
+  const run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),result=apply(s,command);assert.equal(result.accepted,true,type+': '+result.code);log.push(command);s=result.nextState;return result.publicEvent;};
+  assert.equal(s.diceLab.version,42);assert.equal(s.diceModeAgreement.mode,'DIGITAL');
+  run('PROPOSE_SECTION_DICE_MODE_LAB',{mode:'PHYSICAL'},'B');
+  assert.equal(project(s,'A').diceModeAgreement.canAccept,true);
+  assert.equal(project(s,'B').diceModeAgreement.canAccept,false);
+  assert.equal(apply(s,cmd('REVIEW_SECTION_DICE_MODE_LAB',s.revision,{actor:'B',accept:true})).code,'DICE_MODE_REVIEW_NOT_AVAILABLE');
+  if(mode==='PHYSICAL')run('REVIEW_SECTION_DICE_MODE_LAB',{accept:true});
+  const play=run('PLAY_SECTION_CARD',{cardInstanceId:initial.hands.A[0].instanceId});
+  assert.equal(s.diceModeAgreement.mode,mode);assert.equal(s.diceModeAgreement.proposal,null);
+  assert.equal(!!play.diceModeProposalExpired,mode==='DIGITAL');
+  assert.equal(apply(s,cmd('PROPOSE_SECTION_DICE_MODE_LAB',s.revision,{mode:mode==='DIGITAL'?'PHYSICAL':'DIGITAL'})).code,'DICE_MODE_WINDOW_CLOSED');
+  run('ASSIGN_SECTION_ORDERS',{unitIds:['a1'],leaderIds:[]});
+  run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_RANGED_LAB',{attackerId:'a1',targetId:'b1'});
+  const wrong=mode==='DIGITAL'?'DECLARE_SECTION_RANGED_PHYSICAL_LAB':'ROLL_SECTION_RANGED_DIGITAL_LAB';
+  assert.equal(apply(s,cmd(wrong,s.revision,mode==='DIGITAL'?{faces:['FLAG','FLAG']}:{})).code,'DICE_MODE_MISMATCH');
+  if(mode==='DIGITAL')run('ROLL_SECTION_RANGED_DIGITAL_LAB');
+  else {run('DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:['FLAG','FLAG']});run('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true},'B');}
+  assert.deepEqual(replay(initial,log),s);
+ }
+});
