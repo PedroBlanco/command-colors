@@ -55,6 +55,10 @@ const deckFeedbackSlots=Object.freeze({
   'ancients-confirm-morale':'ancients-combat-feedback',
   'ancients-confirm-retreat':'ancients-combat-feedback',
   'ancients-roll-rampage':'ancients-combat-feedback',
+  'ancients-declare-rampage':'ancients-combat-feedback',
+  'ancients-accept-rampage':'ancients-combat-feedback',
+  'ancients-reject-rampage':'ancients-combat-feedback',
+  'ancients-retry-rampage':'ancients-combat-feedback',
   'ancients-evade-rampage':'ancients-combat-feedback'
 });
 function clearDeckFeedback() {
@@ -196,6 +200,7 @@ function ancientsNextAction(state){
   if(d?.pending?.review==='AWAITING_OPPONENT')return step(defender,'Revisar la declaración de dados físicos.');
   if(d?.pending?.review==='DISPUTED')return step(combatSide,'Resolver el desacuerdo sobre los dados físicos.');
   if(d?.elephantRedPending)return step(defender,'Decidir si ignora el impacto rojo.');
+  if(d?.rampagePhysical)return step(d.rampagePhysical.review==='AWAITING_OPPONENT'?other(d.rampagePhysical.roller):d.rampagePhysical.roller,d.rampagePhysical.review==='AWAITING_OPPONENT'?'Revisar la declaración física de estampida.':'Repetir la tirada de estampida rechazada.');
   if(d?.rampage?.evasion)return step(d.rampage.evasion.side,'Resolver la evasión del líder afectado por la estampida o retirada.');
   if(d?.leaderPhysical?.review==='AWAITING_OPPONENT')return step(defender,'Revisar la declaración física del líder.');
   if(d?.leaderPhysical?.review==='DISPUTED')return step(combatSide,'Repetir la comprobación física rechazada del líder.');
@@ -614,6 +619,7 @@ function renderAncients() {
   const scope=[cached.matchId,cached.you,cached.revision,cached.phase].join(':');
   if(ancientsDraftScope!==scope){
     ancientsDraft=null;ancientsRetry=null;ancientsDraftScope=scope;
+    for(const n of [1,2])el('ancients-rampage-die-'+n).value='';
     el('ancients-ranged-choice').value='';
     el('ancients-units').replaceChildren();el('ancients-leader-orders').replaceChildren();
     for(let i=1;i<=7;i++)el('ancients-physical-die-'+i).value='';
@@ -931,7 +937,16 @@ function renderAncients() {
   }
   if(rollable.some(u=>u.unitId===oldRampage))rampageChoice.value=oldRampage;
   el('ancients-rampage-controls').hidden=!rampage&&!last?.rampage;
-  el('ancients-roll-rampage').disabled=stopped||!rampage?.canRoll;
+  const rampagePhysical=dice?.rampagePhysical,rampageIsPhysical=dice?.rampageDiceMode==='PHYSICAL';
+  const mayDeclareRampage=!stopped&&rampageIsPhysical&&!!rampage?.canRoll;
+  el('ancients-roll-rampage').disabled=stopped||rampageIsPhysical||!rampage?.canRoll;
+  el('ancients-roll-rampage').hidden=rampageIsPhysical;
+  el('ancients-rampage-physical-inputs').hidden=!mayDeclareRampage;
+  el('ancients-declare-rampage').disabled=!mayDeclareRampage;
+  el('ancients-rampage-physical-status').textContent=rampagePhysical?`${rampagePhysical.unitId}: ${rampagePhysical.faces.join(', ')} (${rampagePhysical.review==='DISPUTED'?'rechazada':'pendiente de revisión'})`:'';
+  for(const [id,allowed] of [['accept',rampagePhysical?.canReview],['reject',rampagePhysical?.canReview],['retry',rampagePhysical?.canRetry]]){
+    const button=el('ancients-'+id+'-rampage');button.disabled=button.hidden=stopped||!allowed;
+  }
   const rampageEvasion=rampage?.evasion,rampageRoute=el('ancients-rampage-evasion'),oldRampageRoute=rampageRoute.value;
   rampageRoute.replaceChildren();
   for(const o of rampageEvasion?.options??[]){
@@ -1641,6 +1656,10 @@ action('ancients-evade-rampage',()=>{
   if(!o)throw Error('LEADER_EVASION_NOT_AVAILABLE');
   return sendAncients('EVADE_SECTION_RAMPAGE_LEADER_LAB',{path:o.path,exit:o.exit});
 });
+action('ancients-declare-rampage',()=>sendAncients('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId:el('ancients-rampage-choice').value,faces:[el('ancients-rampage-die-1').value,el('ancients-rampage-die-2').value]}));
+action('ancients-accept-rampage',()=>sendAncients('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:true}));
+action('ancients-reject-rampage',()=>sendAncients('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:false}));
+action('ancients-retry-rampage',()=>sendAncients('RETRY_SECTION_RAMPAGE_PHYSICAL_LAB'));
 action('ancients-roll-rampage',()=>{
   if(!cached?.diceLab?.rampage?.canRoll)throw Error('ELEPHANT_RAMPAGE_NOT_AVAILABLE');
   return sendAncients('ROLL_SECTION_ELEPHANT_RAMPAGE_LAB',{unitId:el('ancients-rampage-choice').value});
