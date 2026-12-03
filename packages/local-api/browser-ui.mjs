@@ -194,6 +194,7 @@ function ancientsNextAction(state){
   if(state.historyLimitReached)return step(null,'Límite del diario alcanzado.');
   const cardDice=state.cardDicePhysical;
   if(cardDice)return step(cardDice.review==='AWAITING_OPPONENT'?other(turn):turn,cardDice.review==='AWAITING_OPPONENT'?'Revisar los dados físicos de la carta.':cardDice.review==='DISPUTED'?'Repetir la tirada rechazada de la carta.':'Declarar los dados físicos de la carta.');
+  if(d?.escapePhysical){const p=d.escapePhysical;return step(p.review==='AWAITING_OPPONENT'?other(p.roller):p.roller,p.review==='AWAITING_OPPONENT'?'Revisar los dados físicos de evasión.':p.review==='DISPUTED'?'Repetir la tirada de evasión rechazada.':'Declarar los dados físicos de evasión.');}
   if(d?.marshPending)return step(state.leaders?.find(l=>l.id===d.marshPending.leaderId)?.side??turn,'Resolver la evasión del líder en marisma.');
   if(d?.firstStrikePending)return step(other(turn),'Decidir si juega Primer golpe.');
   if(d?.unitEvadePending)return step(defender,'Decidir si la unidad evade o permanece.');
@@ -456,9 +457,10 @@ function renderAncientsActivity(state,moveIds=[],leaderMoveIds=[],attackIds=[]){
 // Defensive decisions do not belong exclusively to the turn owner.
 let ancientsCardDiceScope='';
 function renderAncientsCardDice(state){
-  const p=state?.status==='LAB_ONLY'?state.cardDicePhysical:null;
+  const escape=state?.diceLab?.escapePhysical;
+  const p=state?.status==='LAB_ONLY'?(escape??state.cardDicePhysical):null;
   el('ancients-card-dice').hidden=!p;
-  el('ancients-card-dice-status').textContent=p?(p.field==='rallyFaces'?'Reagrupar':'Yo soy Espartaco')+': '+p.count+' dados. '+(p.faces?'Declaración: '+p.faces.join(', ')+'. ':'')+(p.review==='DISPUTED'?'Declaración rechazada.':p.review==='AWAITING_OPPONENT'?'Pendiente de revisión.':'Pendiente de declaración.'):'';
+  el('ancients-card-dice-status').textContent=p?(escape?'Evasión del líder '+escape.leaderId+' · '+(escape.risk.terrain?'marisma':'unidad '+escape.risk.unitId)+' · paso '+escape.risk.step:p.field==='rallyFaces'?'Reagrupar':'Yo soy Espartaco')+': '+p.count+' dados. '+(p.faces?'Declaración: '+p.faces.join(', ')+'. ':'')+(p.review==='DISPUTED'?'Declaración rechazada.':p.review==='AWAITING_OPPONENT'?'Pendiente de revisión.':'Pendiente de declaración.'):'';
   const input=el('ancients-card-dice-faces');
   const scope=p?[state.matchId,state.you,state.revision].join(':'):'';
   if(ancientsCardDiceScope!==scope){input.value='';ancientsCardDiceScope=scope;}
@@ -890,7 +892,7 @@ function renderAncients() {
     evadeChoice.appendChild(option);
   }
   if(evasionOptions.some(o=>JSON.stringify(o)===oldEvasion))evadeChoice.value=oldEvasion;
-  el('ancients-evasion-controls').hidden=dice?.blocker!=='LEADER_EVASION_PENDING';
+  el('ancients-evasion-controls').hidden=!!dice?.escapePhysical||dice?.blocker!=='LEADER_EVASION_PENDING';
   el('ancients-evade-leader').disabled=stopped||!dice?.canEvadeLeader;
   el('ancients-evasion-status').textContent=dice?.leaderEvasionAvailable
     ?dice.canEvadeLeader?(dice.marshPending?'Pérdida de unidad en marisma: elige la evasión del líder.':'Elige la ruta de evasión de tu líder.'):'El adversario debe elegir la evasión de su líder.'
@@ -966,7 +968,7 @@ function renderAncients() {
     rampageRoute.appendChild(option);
   }
   if(rampageEvasion?.options.some(o=>JSON.stringify(o)===oldRampageRoute))rampageRoute.value=oldRampageRoute;
-  el('ancients-rampage-evasion-controls').hidden=!rampageEvasion;
+  el('ancients-rampage-evasion-controls').hidden=!!dice?.escapePhysical||!rampageEvasion;
   el('ancients-evade-rampage').disabled=stopped||!rampageEvasion?.options.length;
   el('ancients-rampage-evasion-status').textContent=rampageEvasion?'Evasión de '+rampageEvasion.leaderId+' (bando '+rampageEvasion.side+').':'';
   const elephantStage=dice?.elephantRetreatPending;
@@ -1618,10 +1620,10 @@ action('ancients-move',()=>{
 });
 action('ancients-revise-orders',()=>sendAncients('REVISE_SECTION_ORDERS_LAB'));
 action('ancients-revise-movement',()=>sendAncients('REVISE_SECTION_MOVEMENT_LAB'));
-action('ancients-card-dice-declare',()=>sendAncients('DECLARE_SECTION_CARD_PHYSICAL_LAB',{faces:el('ancients-card-dice-faces').value.toUpperCase().trim().split(/[\s,;]+/).filter(Boolean)}));
-action('ancients-card-dice-accept',()=>sendAncients('REVIEW_SECTION_CARD_PHYSICAL_LAB',{accept:true}));
-action('ancients-card-dice-reject',()=>sendAncients('REVIEW_SECTION_CARD_PHYSICAL_LAB',{accept:false}));
-action('ancients-card-dice-retry',()=>sendAncients('RETRY_SECTION_CARD_PHYSICAL_LAB'));
+action('ancients-card-dice-declare',()=>sendAncients(cached?.diceLab?.escapePhysical?'DECLARE_SECTION_ESCAPE_PHYSICAL_LAB':'DECLARE_SECTION_CARD_PHYSICAL_LAB',{faces:el('ancients-card-dice-faces').value.toUpperCase().trim().split(/[\s,;]+/).filter(Boolean)}));
+action('ancients-card-dice-accept',()=>sendAncients(cached?.diceLab?.escapePhysical?'REVIEW_SECTION_ESCAPE_PHYSICAL_LAB':'REVIEW_SECTION_CARD_PHYSICAL_LAB',{accept:true}));
+action('ancients-card-dice-reject',()=>sendAncients(cached?.diceLab?.escapePhysical?'REVIEW_SECTION_ESCAPE_PHYSICAL_LAB':'REVIEW_SECTION_CARD_PHYSICAL_LAB',{accept:false}));
+action('ancients-card-dice-retry',()=>sendAncients(cached?.diceLab?.escapePhysical?'RETRY_SECTION_ESCAPE_PHYSICAL_LAB':'RETRY_SECTION_CARD_PHYSICAL_LAB'));
 action('ancients-propose-dice-mode',()=>sendAncients('PROPOSE_SECTION_DICE_MODE_LAB',{mode:cached.diceModeAgreement?.mode==='DIGITAL'?'PHYSICAL':'DIGITAL'}));
 action('ancients-accept-dice-mode',()=>sendAncients('REVIEW_SECTION_DICE_MODE_LAB',{accept:true}));
 action('ancients-reject-dice-mode',()=>sendAncients('REVIEW_SECTION_DICE_MODE_LAB',{accept:false}));
