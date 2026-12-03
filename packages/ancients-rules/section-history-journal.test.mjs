@@ -2910,3 +2910,67 @@ test('V47 forced marsh leader escape uses physical dice for the next risky hex',
  assert.equal(s.diceLab.escapePhysical,null);assert.equal(s.board.leaders.length,1);
  assert.deepEqual(replay(initial,log),s);
 });
+
+test('V48 ordinary marsh moves: stage, review, immutable prefix, casualties and replay',()=>{
+ for(const mode of ['FOOT','CLEAR','MOUNTED','ATTACHED','LOSS','LEADER','LEADER_LOSS','WIN','DIGITAL','LEGACY']){
+  const c=physicalBlockerSetup();c.enablePhysicalEscapeDiceLab=true;c.enablePhysicalMarshMoveDiceLab=mode!=='LEGACY';
+  c.board.units[1].col=10;
+  const foot=['FOOT','CLEAR','DIGITAL','LEGACY'].includes(mode),leader=mode.startsWith('LEADER');
+  c.movementUnitTypes.a1=foot?'LIGHT_INFANTRY':'LIGHT_CAVALRY';
+  c.board.leaders=['ATTACHED','LOSS','WIN','LEADER','LEADER_LOSS'].includes(mode)?[{id:'a_leader',side:'A',col:2,row:4}]:[];
+  const path=foot?[{col:3,row:4}]:[{col:3,row:4},{col:4,row:4}];
+  c.movementTerrain=mode==='CLEAR'?[]:[{...path.at(-1),kind:'MARSH'}];
+  if(mode==='WIN')c.victoryTargets={A:9,B:1};
+  if(mode==='LEADER_LOSS'){c.board.units.push({id:'friend',side:'A',col:4,row:4});c.movementUnitTypes.friend='HEAVY_INFANTRY';}
+  const initial=init(c);if(['LOSS','WIN'].includes(mode))initial.diceLab.blocks.a1=1;
+  let s=initial;const log=[];
+  const run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),r=apply(s,command);assert.equal(r.accepted,true,mode+' '+type+': '+r.code);log.push(command);s=r.nextState;return r;};
+  const reject=(type,fields,actor,code)=>assert.equal(apply(s,cmd(type,s.revision,{actor,...fields})).code,code);
+  if(mode!=='DIGITAL'){run('PROPOSE_SECTION_DICE_MODE_LAB',{mode:'PHYSICAL'});run('REVIEW_SECTION_DICE_MODE_LAB',{accept:true},'B');}
+  run('PLAY_SECTION_CARD',{cardInstanceId:s.hands.A[0].instanceId});
+  run('ASSIGN_SECTION_ORDERS',{unitIds:leader?[]:['a1'],leaderIds:leader?['a_leader']:[]});
+  const board=structuredClone(s.board),blocks=structuredClone(s.diceLab.blocks);
+  const type=foot?'MOVE_SECTION_FOOT_PATH_V2':leader?'MOVE_SECTION_LEADER_PATH_V1':'MOVE_SECTION_MOUNTED_PATH_V1';
+  const move={...(leader?{leaderId:'a_leader'}:{unitId:'a1'}),path};
+  if(mode==='FOOT')reject(type,{unitId:'a1',path:[...path,{col:4,row:4}]},'A','MUST_STOP_ON_MARSH_ENTRY');
+  let result=run(type,move);
+  if(['CLEAR','DIGITAL','LEGACY'].includes(mode)){
+   assert.equal(result.movementAppliedInLab,true);assert.equal(s.diceLab.marshMovePhysical,mode==='LEGACY'?undefined:null);
+   assert.equal(project(s,'A').canReviseSectionMovement,mode==='CLEAR');
+   if(mode!=='CLEAR')assert.equal(result.publicEvent.marshChecks[0].source,undefined);
+  }else{
+   assert.equal(result.movementAppliedInLab,false);assert.deepEqual(s.board,board);assert.deepEqual(s.diceLab.blocks,blocks);
+   assert.equal(project(s,'B').diceLab.marshMovePhysical.canDeclare,true);
+   assert.equal(project(s,'A').diceLab.marshMovePhysical.canDeclare,false);
+   reject(type,move,'A','MARSH_MOVE_PHYSICAL_DECISION_PENDING');
+   reject('FINISH_SECTION_MOVEMENT_LAB',{},'A','MARSH_MOVE_PHYSICAL_DECISION_PENDING');
+   reject('DECLARE_SECTION_MARSH_PHYSICAL_LAB',{faces:['LIGHT']},'A','MARSH_MOVE_PHYSICAL_NOT_AVAILABLE');
+   reject('DECLARE_SECTION_MARSH_PHYSICAL_LAB',{faces:['LIGHT','FLAG']},'B','INVALID_MARSH_MOVE_PHYSICAL_DECLARATION');
+   const corrupt=structuredClone(s);corrupt.diceLab.marshMovePhysical.risk.count=2;
+   assert.throws(()=>validate(corrupt),/INVALID_MARSH_MOVE_PHYSICAL_STATE/);
+   const face=leader?(mode==='LEADER_LOSS'?'LEADER':'FLAG'):mode==='MOUNTED'?'FLAG':'LIGHT';
+   run('DECLARE_SECTION_MARSH_PHYSICAL_LAB',{faces:[face]},'B');
+   reject('REVIEW_SECTION_MARSH_PHYSICAL_LAB',{accept:true},'B','MARSH_MOVE_PHYSICAL_REVIEW_NOT_AVAILABLE');
+   run('REVIEW_SECTION_MARSH_PHYSICAL_LAB',{accept:false});run('RETRY_SECTION_MARSH_PHYSICAL_LAB',{},'B');
+   assert.deepEqual(s.board,board);run('DECLARE_SECTION_MARSH_PHYSICAL_LAB',{faces:[face]},'B');
+   result=run('REVIEW_SECTION_MARSH_PHYSICAL_LAB',{accept:true});
+   if(['ATTACHED','LOSS'].includes(mode)){
+    const p=project(s,'B').diceLab.marshMovePhysical;assert.equal(p.risk.kind,'ATTACHED_LEADER');assert.equal(p.count,mode==='LOSS'?1:2);
+    assert.deepEqual(p.accepted,[[face]]);assert.deepEqual(s.board,board);assert.deepEqual(s.diceLab.blocks,blocks);
+    run('DECLARE_SECTION_MARSH_PHYSICAL_LAB',{faces:Array(p.count).fill('LEADER')},'B');
+    run('REVIEW_SECTION_MARSH_PHYSICAL_LAB',{accept:false});run('RETRY_SECTION_MARSH_PHYSICAL_LAB',{},'B');
+    assert.deepEqual(project(s,'B').diceLab.marshMovePhysical.accepted,[[face]]);
+    run('DECLARE_SECTION_MARSH_PHYSICAL_LAB',{faces:Array(p.count).fill('FLAG')},'B');
+    result=run('REVIEW_SECTION_MARSH_PHYSICAL_LAB',{accept:true});
+   }
+   assert.equal(result.movementAppliedInLab,true);assert.equal(s.diceLab.marshMovePhysical,null);
+   assert.equal(result.publicEvent.marshChecks[0].source,'PHYSICAL');assert.equal(project(s,'A').canReviseSectionMovement,false);
+   if(mode==='FOOT')assert.equal(s.diceLab.blocks.a1,3);
+   if(mode==='ATTACHED')assert.equal(s.diceLab.blocks.a1,2);
+   if(mode==='LOSS'){assert.equal(s.diceLab.blocks.a1,undefined);assert.equal(s.diceLab.marshPending.leaderId,'a_leader');}
+   if(mode==='WIN'){assert.equal(project(s,'A').diceLab.victory.winner,'B');assert.equal(s.diceLab.marshPending,null);}
+   if(mode==='LEADER_LOSS'){assert.equal(s.board.leaders.length,0);assert.equal(result.publicEvent.joinedUnit,null);assert.deepEqual(s.leaderLab.joinedUnitIds,[]);}
+  }
+  assert.equal(validate(s),true);assert.deepEqual(replay(initial,log),s);
+ }
+});
