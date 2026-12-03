@@ -2881,3 +2881,32 @@ test('V47 physical leader escape after rampage or blocked retreat, including mar
   assert.equal(s.board.leaders.length,blocked?1:0);assert.deepEqual(replay(initial,log),s);
  }
 });
+
+test('V47 forced marsh leader escape uses physical dice for the next risky hex',()=>{
+ const c=physicalBlockerSetup();c.enablePhysicalEscapeDiceLab=true;
+ c.board.units[1].col=10;c.movementUnitTypes.a1='LIGHT_CAVALRY';
+ c.board.leaders=[{id:'a_leader',side:'A',col:2,row:4}];
+ c.movementTerrain=[{col:3,row:4,kind:'MARSH'},{col:3,row:5,kind:'MARSH'}];
+ let initial,s,log,run;
+ // Entry losses are still digital in V47. Find a reproducible survivor
+ // requiring evasion, then verify the physical risk on the selected escape.
+ for(let n=0;n<100;n++){
+  initial=init(c);initial.diceLab.blocks.a1=1;initial.diceLab.key=n.toString(16).padStart(64,'0');
+  s=initial;log=[];
+  run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),r=apply(s,command);assert.equal(r.accepted,true,type+': '+r.code);log.push(command);s=r.nextState;return r.publicEvent;};
+  run('PROPOSE_SECTION_DICE_MODE_LAB',{mode:'PHYSICAL'});run('REVIEW_SECTION_DICE_MODE_LAB',{accept:true},'B');
+  run('PLAY_SECTION_CARD',{cardInstanceId:s.hands.A[0].instanceId});run('ASSIGN_SECTION_ORDERS',{unitIds:['a1'],leaderIds:[]});
+  run('MOVE_SECTION_MOUNTED_PATH_V1',{unitId:'a1',path:[{col:3,row:4}]});
+  if(s.diceLab.marshPending)break;
+ }
+ assert.equal(s.diceLab.marshPending?.leaderId,'a_leader');
+ const o=project(s,'A').diceLab.leaderEvasionOptions.find(o=>o.risks.length===1&&o.risks[0].terrain==='MARSH');assert.ok(o);
+ run('EVADE_SECTION_LEADER_LAB',{path:o.path,exit:o.exit});
+ assert.equal(project(s,'B').diceLab.escapePhysical.canDeclare,true);
+ assert.equal(project(s,'B').diceLab.escapePhysical.count,1);
+ assert.equal(apply(s,cmd('FINISH_SECTION_MOVEMENT_LAB',s.revision)).code,'ESCAPE_PHYSICAL_DECISION_PENDING');
+ run('DECLARE_SECTION_ESCAPE_PHYSICAL_LAB',{faces:['FLAG']},'B');const event=run('REVIEW_SECTION_ESCAPE_PHYSICAL_LAB',{accept:true});
+ assert.equal(event.escape.source,'PHYSICAL');assert.equal(s.diceLab.marshPending,null);
+ assert.equal(s.diceLab.escapePhysical,null);assert.equal(s.board.leaders.length,1);
+ assert.deepEqual(replay(initial,log),s);
+});
