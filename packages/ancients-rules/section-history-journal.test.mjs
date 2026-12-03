@@ -2711,9 +2711,13 @@ test('V45 rampage leader check preserves accepted primary dice across disputes',
  assert.deepEqual(replay(initial,log),s);
 });
 
-test('V46 blocked elephant retreat: physical leader check, retry and replay without moving the board',()=>{
+function physicalBlockerSetup(){
  const c=tacticalCardSetup('ORDER_2_LEFT',true,4);
  Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:true,enableRequiredPhysicalRetryLab:true,enablePreserveMarshRetreatRoutesLab:true,enableRestrictCounterLeadershipFallbackLab:true,enableRequireCompleteCombatLab:true,enablePhysicalLeaderCheckLab:true,enableReviseSectionOrdersLab:true,enableReviseSectionMovementLab:true,enableAgreeDiceModeLab:true,enablePhysicalCardDiceLab:true,enablePhysicalRampageDiceLab:true,enablePhysicalRampageLeaderDiceLab:true,enablePhysicalBlockerLeaderDiceLab:true,victoryTargets:{A:9,B:9}});
+ return c;
+}
+test('V46 blocked elephant retreat: physical leader check, retry and replay without moving the board',()=>{
+ const c=physicalBlockerSetup();
  c.board.units[0].row=0;c.board.units[1].row=0;
  c.movementUnitTypes.b1='ELEPHANT';
  c.board.leaders=[{id:'b_leader',side:'B',col:4,row:0}];
@@ -2748,5 +2752,46 @@ test('V46 blocked elephant retreat: physical leader check, retry and replay with
  run('FINALIZE_SECTION_RANGED_LAB');
  assert.equal(s.diceLab.blocks.b1,blocks.b1-1);
  assert.ok(s.board.leaders.some(l=>l.id==='b_leader'));
+ assert.deepEqual(replay(initial,log),s);
+});
+
+test('V46 multiple blockers: one and two dice, different actors, preserved acceptance and safe evasion',()=>{
+ const c=physicalBlockerSetup();
+ c.movementUnitTypes.b1='ELEPHANT';
+ c.board.units.push({id:'bBlock',side:'B',col:5,row:3},{id:'aBlock',side:'A',col:4,row:3},{id:'third',side:'A',col:3,row:3});
+ c.board.leaders.push({id:'bLeader',side:'B',col:5,row:3},{id:'aLeader',side:'A',col:4,row:3});
+ Object.assign(c.movementUnitTypes,{bBlock:'HEAVY_INFANTRY',aBlock:'HEAVY_INFANTRY',third:'HEAVY_INFANTRY'});
+ const initial=init(c);initial.diceLab.blocks.bBlock=1;
+ let s=initial;const log=[];
+ const run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),r=apply(s,command);assert.equal(r.accepted,true,type+': '+r.code);log.push(command);s=r.nextState;return r.publicEvent;};
+ run('PROPOSE_SECTION_DICE_MODE_LAB',{mode:'PHYSICAL'});run('REVIEW_SECTION_DICE_MODE_LAB',{accept:true},'B');
+ run('PLAY_SECTION_CARD',{cardInstanceId:s.hands.A[0].instanceId});run('ASSIGN_SECTION_ORDERS',{unitIds:['a1'],leaderIds:[]});
+ run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_RANGED_LAB',{attackerId:'a1',targetId:'b1'});
+ run('DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:['FLAG','SWORDS']});run('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true},'B');
+ for(const item of project(s,'A').diceLab.rampage.remaining){
+  run('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId:item.unitId,faces:['FLAG','SWORDS']},item.rollBy);
+  run('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:true},item.rollBy==='A'?'B':'A');
+ }
+ const route=project(s,'B').diceLab.retreat.options.find(o=>o.path.length===0);assert.equal(route.blockingLosses.length,3);
+ const board=structuredClone(s.board),rampage=structuredClone(s.diceLab.rampage);
+ run('RETREAT_SECTION_UNIT_LAB',{path:route.path},'B');
+ let p=project(s,'A').diceLab.rampagePhysical;assert.equal(p.unitId,'bBlock');assert.equal(p.count,1);assert.equal(p.roller,'A');
+ run('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId:p.unitId,faces:['FLAG']});run('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:true},'B');
+ const accepted=structuredClone(s.diceLab.elephantRetreatPending.physicalChecks);
+ p=project(s,'B').diceLab.rampagePhysical;assert.equal(p.unitId,'aBlock');assert.equal(p.count,2);assert.equal(p.roller,'B');
+ assert.equal(apply(s,cmd('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',s.revision,{unitId:p.unitId,faces:['FLAG','LEADER']})).accepted,false);
+ run('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId:p.unitId,faces:['LEADER','LEADER']},'B');
+ run('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:false});run('RETRY_SECTION_RAMPAGE_PHYSICAL_LAB',{},'B');
+ assert.deepEqual(s.diceLab.elephantRetreatPending.physicalChecks,accepted);
+ assert.deepEqual(s.diceLab.rampage,rampage);assert.deepEqual(s.board,board);
+ run('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId:p.unitId,faces:['FLAG','LEADER']},'B');
+ run('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:true});
+ assert.deepEqual(s.diceLab.elephantRetreatPending.checks.map(x=>x.source),['PHYSICAL','PHYSICAL']);
+ assert.equal(project(s,'A').diceLab.canFinalize,false);
+ const e=project(s,'B').diceLab.rampage.evasion;assert.equal(e.leaderId,'bLeader');
+ const o=e.options.find(x=>!x.trapped&&!x.risks.length);assert.ok(o);
+ run('EVADE_SECTION_RAMPAGE_LEADER_LAB',{path:o.path,exit:o.exit},'B');
+ run('FINALIZE_SECTION_RANGED_LAB');
+ assert.equal(s.diceLab.blocks.bBlock,undefined);assert.equal(s.diceLab.blocks.aBlock,3);assert.equal(s.diceLab.blocks.third,3);
  assert.deepEqual(replay(initial,log),s);
 });
