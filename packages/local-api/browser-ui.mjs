@@ -200,7 +200,12 @@ function ancientsNextAction(state){
   if(d?.pending?.review==='AWAITING_OPPONENT')return step(defender,'Revisar la declaración de dados físicos.');
   if(d?.pending?.review==='DISPUTED')return step(combatSide,'Resolver el desacuerdo sobre los dados físicos.');
   if(d?.elephantRedPending)return step(defender,'Decidir si ignora el impacto rojo.');
-  if(d?.rampagePhysical)return step(d.rampagePhysical.review==='AWAITING_OPPONENT'?other(d.rampagePhysical.roller):d.rampagePhysical.roller,d.rampagePhysical.review==='AWAITING_OPPONENT'?'Revisar la declaración física de estampida.':d.rampagePhysical.review==='AWAITING_DECLARATION'?'Declarar dados físicos de comprobación del líder.':'Repetir la tirada de estampida rechazada.');
+  if(d?.rampagePhysical){
+    const p=d.rampagePhysical;
+    return step(p.review==='AWAITING_OPPONENT'?other(p.roller):p.roller,p.blocker?
+      (p.review==='AWAITING_OPPONENT'?'Revisar los dados físicos del líder en retirada bloqueada.':p.review==='DISPUTED'?'Repetir los dados rechazados del líder.':'Declarar los dados del líder en retirada bloqueada.'):
+      p.review==='AWAITING_OPPONENT'?'Revisar la declaración física de estampida.':p.review==='AWAITING_DECLARATION'?'Declarar dados físicos de comprobación del líder.':'Repetir la tirada de estampida rechazada.');
+  }
   if(d?.rampage?.evasion)return step(d.rampage.evasion.side,'Resolver la evasión del líder afectado por la estampida o retirada.');
   if(d?.leaderPhysical?.review==='AWAITING_OPPONENT')return step(defender,'Revisar la declaración física del líder.');
   if(d?.leaderPhysical?.review==='DISPUTED')return step(combatSide,'Repetir la comprobación física rechazada del líder.');
@@ -949,7 +954,7 @@ function renderAncients() {
   el('ancients-roll-rampage').hidden=rampageIsPhysical;
   el('ancients-rampage-physical-inputs').hidden=!mayDeclareRampage;
   el('ancients-declare-rampage').disabled=!mayDeclareRampage;
-  el('ancients-rampage-physical-status').textContent=rampagePhysical?`${rampagePhysical.unitId}: ${rampagePhysical.primaryFaces?'estampida aceptada '+rampagePhysical.primaryFaces.join(', ')+' · comprobación de líder ('+rampageCount+' dados) · ':''}${rampagePhysical.faces?.join(', ')??''} (${rampagePhysical.review==='DISPUTED'?'rechazada':rampagePhysical.review==='AWAITING_DECLARATION'?'pendiente de declaración':'pendiente de revisión'})`:'';
+  el('ancients-rampage-physical-status').textContent=rampagePhysical?`${rampagePhysical.unitId}: ${rampagePhysical.blocker?'líder '+rampagePhysical.leaderId+' · retirada bloqueada ('+rampageCount+' dados) · ':''}${rampagePhysical.primaryFaces?'estampida aceptada '+rampagePhysical.primaryFaces.join(', ')+' · comprobación de líder ('+rampageCount+' dados) · ':''}${rampagePhysical.faces?.join(', ')??''} (${rampagePhysical.review==='DISPUTED'?'rechazada':rampagePhysical.review==='AWAITING_DECLARATION'?'pendiente de declaración':'pendiente de revisión'})`:'';
   for(const [id,allowed] of [['accept',rampagePhysical?.canReview],['reject',rampagePhysical?.canReview],['retry',rampagePhysical?.canRetry]]){
     const button=el('ancients-'+id+'-rampage');button.disabled=button.hidden=stopped||!allowed;
   }
@@ -965,8 +970,9 @@ function renderAncients() {
   el('ancients-evade-rampage').disabled=stopped||!rampageEvasion?.options.length;
   el('ancients-rampage-evasion-status').textContent=rampageEvasion?'Evasión de '+rampageEvasion.leaderId+' (bando '+rampageEvasion.side+').':'';
   const elephantStage=dice?.elephantRetreatPending;
-  if(elephantStage)el('ancients-retreat-status').textContent=dice.blocker
-    ?'Retirada confirmada: resolver las evasiones de líderes antes de aplicar las bajas.'
+  if(elephantStage)el('ancients-retreat-status').textContent=rampagePhysical?.blocker
+    ?'Retirada confirmada: resolver los dados físicos del líder antes de aplicar las bajas.'
+    :dice.blocker?'Retirada confirmada: resolver las evasiones de líderes antes de aplicar las bajas.'
     :'Evasiones resueltas: el atacante puede aplicar las bajas y medallas.';
   const faceNames={LIGHT:'Ligera',MEDIUM:'Media',HEAVY:'Pesada',
     LEADER:'Líder',FLAG:'Bandera',SWORDS:'Espadas'};
@@ -980,7 +986,7 @@ function renderAncients() {
   renderAncientsDiceResults(cached);
   const blockerNames={ELIMINATION_PENDING:'eliminación de unidad',
     LEADER_CHECK_PENDING:'comprobación de líder',RETREAT_PENDING:'retirada',
-    LEADER_EVASION_PENDING:'evasión del líder superviviente',MORALE_CHOICE_PENDING:'decisión de moral del defensor',ELEPHANT_RETREAT_EVASION_PENDING:'evasión de líder tras retirada de elefante',
+    LEADER_EVASION_PENDING:'evasión del líder superviviente',MORALE_CHOICE_PENDING:'decisión de moral del defensor',ELEPHANT_RETREAT_EVASION_PENDING:'evasión de líder tras retirada de elefante',ELEPHANT_BLOCKER_PHYSICAL_PENDING:'dados físicos de líder en retirada bloqueada',
     PHYSICAL_ROLL_DISPUTED:'desacuerdo sobre la tirada física'};
   el('ancients-dice-status').textContent=shown?.loss.kind==='LONE_LEADER_LOSS'
     ?`${reviewNames[shown.review]??'Tirada'} contra líder: ${shown.roll.results.map(x=>faceNames[x]??x).join(', ')}. ${shown.loss.leaderWouldBeEliminated?'Impacto de líder.':'Sin impacto de líder.'}`+
@@ -1664,7 +1670,7 @@ action('ancients-evade-rampage',()=>{
 });
 action('ancients-declare-rampage',()=>{
   const p=cached?.diceLab?.rampagePhysical;
-  return sendAncients('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId:p?.primaryFaces?p.unitId:el('ancients-rampage-choice').value,faces:Array.from({length:p?.count??2},(_,i)=>el('ancients-rampage-die-'+(i+1)).value)});
+  return sendAncients('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId:p?.primaryFaces||p?.blocker?p.unitId:el('ancients-rampage-choice').value,faces:Array.from({length:p?.count??2},(_,i)=>el('ancients-rampage-die-'+(i+1)).value)});
 });
 action('ancients-accept-rampage',()=>sendAncients('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:true}));
 action('ancients-reject-rampage',()=>sendAncients('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:false}));
