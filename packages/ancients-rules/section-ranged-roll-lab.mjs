@@ -42,7 +42,7 @@ export function sectionRollIndex(key,rollId){
   };
 }
 
-export function initializeSectionDiceLab(unitTypes,{casualties=false,morale=false,retreat=false,retreatLeaders=false,leaderEscape=false,rampage=false,rampageLeaders=false,elephantRetreatLeaders=false,victoryTargets=null,closeCombat=false,unitEvade=false,battleBack=false,momentum=false,bonusClose=false,elephantClose=false,specialClose=false,specialFoot=false,loneLeaderCombat=false,deckRecycle=false,longHistory=false,selectionCards=false,groupCards=false,attackCards=false,leadershipCards=false,fireCards=false,moveFireMove=false,rally=false,spartacus=false,counterAttack=false,firstStrike=false,marsh=false,rampageOwnership=false,attachedElephantRetreat=false,requirePhysicalRetry=false,preserveMarshRetreatRoutes=false,restrictCounterLeadershipFallback=false,requireCompleteCombat=false,physicalLeaderCheck=false,reviseSectionOrders=false,reviseSectionMovement=false,agreeDiceMode=false,physicalCardDice=false,physicalRampageDice=false,physicalRampageLeaderDice=false,physicalBlockerLeaderDice=false,physicalEscapeDice=false}={}){
+export function initializeSectionDiceLab(unitTypes,{casualties=false,morale=false,retreat=false,retreatLeaders=false,leaderEscape=false,rampage=false,rampageLeaders=false,elephantRetreatLeaders=false,victoryTargets=null,closeCombat=false,unitEvade=false,battleBack=false,momentum=false,bonusClose=false,elephantClose=false,specialClose=false,specialFoot=false,loneLeaderCombat=false,deckRecycle=false,longHistory=false,selectionCards=false,groupCards=false,attackCards=false,leadershipCards=false,fireCards=false,moveFireMove=false,rally=false,spartacus=false,counterAttack=false,firstStrike=false,marsh=false,rampageOwnership=false,attachedElephantRetreat=false,requirePhysicalRetry=false,preserveMarshRetreatRoutes=false,restrictCounterLeadershipFallback=false,requireCompleteCombat=false,physicalLeaderCheck=false,reviseSectionOrders=false,reviseSectionMovement=false,agreeDiceMode=false,physicalCardDice=false,physicalRampageDice=false,physicalRampageLeaderDice=false,physicalBlockerLeaderDice=false,physicalEscapeDice=false,physicalMarshMoveDice=false}={}){
   if((morale&&!casualties)||(retreat&&!morale)||(retreatLeaders&&!retreat)||(leaderEscape&&!retreatLeaders)||(rampage&&!leaderEscape)||(rampageLeaders&&!rampage)||(elephantRetreatLeaders&&!rampageLeaders))fail();
   if(victoryTargets!==null&&(!elephantRetreatLeaders||!validVictoryTargets(victoryTargets)))fail();
   if(typeof closeCombat!=='boolean'||(closeCombat&&victoryTargets===null))fail();
@@ -82,7 +82,8 @@ export function initializeSectionDiceLab(unitTypes,{casualties=false,morale=fals
   if(typeof physicalRampageLeaderDice!=='boolean'||(physicalRampageLeaderDice&&!physicalRampageDice))fail();
   if(typeof physicalBlockerLeaderDice!=='boolean'||(physicalBlockerLeaderDice&&!physicalRampageLeaderDice))fail();
   if(typeof physicalEscapeDice!=='boolean'||(physicalEscapeDice&&!physicalBlockerLeaderDice))fail();
-  return {version:physicalEscapeDice?47:physicalBlockerLeaderDice?46:physicalRampageLeaderDice?45:physicalRampageDice?44:physicalCardDice?43:agreeDiceMode?42:reviseSectionMovement?41:reviseSectionOrders?40:physicalLeaderCheck?39:requireCompleteCombat?38:restrictCounterLeadershipFallback?37:preserveMarshRetreatRoutes?36:requirePhysicalRetry?35:attachedElephantRetreat?34:rampageOwnership?33:marsh?32:firstStrike?31:counterAttack?30:spartacus?29:rally?28:moveFireMove?27:fireCards?26:leadershipCards?25:attackCards?24:groupCards?23:selectionCards?22:longHistory?21:deckRecycle?20:loneLeaderCombat?19:specialFoot?18:specialClose?17:elephantClose?16:bonusClose?15:momentum?14:battleBack?13:unitEvade?12:closeCombat?11:victoryTargets!==null?10:elephantRetreatLeaders?9:rampageLeaders?8:rampage?7:leaderEscape?6:retreatLeaders?5:retreat?4:morale?3:casualties?2:1,key:randomBytes(32).toString('hex'),
+  if(typeof physicalMarshMoveDice!=='boolean'||(physicalMarshMoveDice&&!physicalEscapeDice))fail();
+  return {version:physicalMarshMoveDice?48:physicalEscapeDice?47:physicalBlockerLeaderDice?46:physicalRampageLeaderDice?45:physicalRampageDice?44:physicalCardDice?43:agreeDiceMode?42:reviseSectionMovement?41:reviseSectionOrders?40:physicalLeaderCheck?39:requireCompleteCombat?38:restrictCounterLeadershipFallback?37:preserveMarshRetreatRoutes?36:requirePhysicalRetry?35:attachedElephantRetreat?34:rampageOwnership?33:marsh?32:firstStrike?31:counterAttack?30:spartacus?29:rally?28:moveFireMove?27:fireCards?26:leadershipCards?25:attackCards?24:groupCards?23:selectionCards?22:longHistory?21:deckRecycle?20:loneLeaderCombat?19:specialFoot?18:specialClose?17:elephantClose?16:bonusClose?15:momentum?14:battleBack?13:unitEvade?12:closeCombat?11:victoryTargets!==null?10:elephantRetreatLeaders?9:rampageLeaders?8:rampage?7:leaderEscape?6:retreatLeaders?5:retreat?4:morale?3:casualties?2:1,key:randomBytes(32).toString('hex'),
     blocks:Object.fromEntries(Object.entries(unitTypes).map(([id,type])=>[
       id,BASE_UNIT_STARTING_BLOCKS[type]
     ])),
@@ -98,6 +99,7 @@ export function initializeSectionDiceLab(unitTypes,{casualties=false,morale=fals
     ...(physicalLeaderCheck?{leaderPhysical:null}:{}),
     ...(physicalRampageDice?{rampagePhysical:null}:{}),
     ...(physicalEscapeDice?{escapePhysical:null}:{}),
+    ...(physicalMarshMoveDice?{marshMovePhysical:null}:{}),
     ...(morale?{morale:null}:{}),
     ...(retreatLeaders?{retreatPending:null}:{}),
     ...(rampage?{rampage:[]}:{}),
@@ -470,6 +472,15 @@ export function applySectionEscapePhysical(state,next,command){
   }
   return {accepted:true,event:{kind:'SECTION_ESCAPE_PHYSICAL_REVIEWED_LAB',side,...info,faces:[...p.declaration.faces],review:command.accept?'ACCEPTED':'DISPUTED'}};
 }
+function projectMarshMovePhysical(state,side){
+  const p=state.diceLab.marshMovePhysical;
+  if(!p)return null;
+  const roller=p.move.actor==='A'?'B':'A',review=p.declaration?.review??'AWAITING_DECLARATION';
+  return {path:structuredClone(p.move.path),unitId:p.move.unitId??null,leaderId:p.move.leaderId??null,
+    accepted:structuredClone(p.accepted),risk:structuredClone(p.risk),roller,count:p.risk.count,review,
+    faces:p.declaration?[...p.declaration.faces]:null,canDeclare:side===roller&&review==='AWAITING_DECLARATION',
+    canReview:side!==roller&&review==='AWAITING_OPPONENT',canRetry:side===roller&&review==='DISPUTED'};
+}
 function projectEscapePhysical(state,side){
   if(!state.diceLab.escapePhysical)return null;
   const {p,risk,roller}=escapeStage(state),review=p.declaration?.review??'AWAITING_DECLARATION';
@@ -830,18 +841,19 @@ function applyRampageUnitLoss(next,id,amount,revision){
 
 // A path has already been authorized by movement/retreat geometry. The
 // terrain stream cannot be selected by the client and stops on elimination.
-export function applyMarshUnitPath(next,id,attachedId,path,revision){
+export function applyMarshUnitPath(next,id,attachedId,path,revision,physicalDraw=undefined){
   if(!pathHasMarsh(next.footLab.terrain??[],path))return [];
   const unit=next.board.units.find(u=>u.id===id);
   if(!unit)return [];
   let leader=next.board.leaders.find(l=>l.id===attachedId);
-  const draw=sectionRollIndex(next.diceLab.key,'section_marsh_'+revision),checks=[];
+  const draw=physicalDraw?null:sectionRollIndex(next.diceLab.key,'section_marsh_'+revision),checks=[];
+  const dice=(count,risk)=>physicalDraw?physicalDraw(count,risk):Array.from({length:count},()=>ANCIENTS_BATTLE_DIE_FACES[draw(6)]);
   const symbol=BASE_UNIT_DIE_SYMBOLS[next.footLab.unitTypes[id]];
   for(const cell of path){
     Object.assign(unit,cell);if(leader)Object.assign(leader,cell);
     if(!isMarshHex(next.footLab.terrain,cell))continue;
-    const face=ANCIENTS_BATTLE_DIE_FACES[draw(6)],hit=face===symbol;
-    const check={unitId:id,cell:{...cell},face,blocksLost:Number(hit)};
+    const face=dice(1,{kind:'UNIT_ENTRY',unitId:id,cell:{...cell}})[0],hit=face===symbol;
+    const check={unitId:id,cell:{...cell},face,blocksLost:Number(hit),...(physicalDraw?{source:'PHYSICAL'}:{})};
     checks.push(check);
     if(!hit)continue;
     applyRampageUnitLoss(next,id,1,revision);
@@ -849,7 +861,7 @@ export function applyMarshUnitPath(next,id,attachedId,path,revision){
     check.unitEliminated=eliminated;
     if(sectionVictory(next)?.winner)break;
     if(leader){
-      const leaderFaces=Array.from({length:eliminated?1:2},()=>ANCIENTS_BATTLE_DIE_FACES[draw(6)]);
+      const leaderFaces=dice(eliminated?1:2,{kind:'ATTACHED_LEADER',unitId:id,leaderId:leader.id,cell:{...cell}});
       const leaderEliminated=leaderFaces.every(f=>f==='LEADER');
       Object.assign(check,{leaderId:leader.id,leaderFaces,leaderEliminated});
       if(leaderEliminated){rampageLeaderLoss(next,leader,revision);leader=null;}
@@ -860,15 +872,15 @@ export function applyMarshUnitPath(next,id,attachedId,path,revision){
   next.diceLab.marshLast=checks;
   return checks;
 }
-export function applyMarshLeaderPath(next,id,path,revision){
+export function applyMarshLeaderPath(next,id,path,revision,physicalDraw=undefined){
   const leader=next.board.leaders.find(l=>l.id===id);
   if(!leader||!pathHasMarsh(next.footLab.terrain??[],path))return [];
-  const draw=sectionRollIndex(next.diceLab.key,'section_marsh_'+revision),checks=[];
+  const draw=physicalDraw?null:sectionRollIndex(next.diceLab.key,'section_marsh_'+revision),checks=[];
   for(const cell of path){
     Object.assign(leader,cell);
     if(!isMarshHex(next.footLab.terrain,cell))continue;
-    const face=ANCIENTS_BATTLE_DIE_FACES[draw(6)],leaderEliminated=face==='LEADER';
-    checks.push({leaderId:id,cell:{...cell},face,leaderEliminated});
+    const face=physicalDraw?physicalDraw(1,{kind:'LEADER_ENTRY',leaderId:id,cell:{...cell}})[0]:ANCIENTS_BATTLE_DIE_FACES[draw(6)],leaderEliminated=face==='LEADER';
+    checks.push({leaderId:id,cell:{...cell},face,leaderEliminated,...(physicalDraw?{source:'PHYSICAL'}:{})});
     if(leaderEliminated){rampageLeaderLoss(next,leader,revision);break;}
   }
   next.diceLab.marshLast=checks;
@@ -967,6 +979,7 @@ export function settleSectionVictory(next,event,startTurn=false){
   if(result.winner){
     if(d.version>=32)d.marshPending=null;
     if(d.version>=47)d.escapePhysical=null;
+    if(d.version>=48)d.marshMovePhysical=null;
     if(source!==next){
       next.board=source.board;next.footLab.unitTypes=source.footLab.unitTypes;
       d.blocks=source.diceLab.blocks;d.casualties=source.diceLab.casualties;
@@ -1119,8 +1132,8 @@ function projectRampagePhysical(state,side){
 
 export function assertSectionDiceLab(state){
   const d=state.diceLab;
-  if(!state.combatLab||!record(d)||![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47].includes(d.version)||!keyOK(d.key)||
-     Object.keys(d).length!==(d.version>=47?24:d.version>=44?23:d.version>=39?22:d.version>=32?21:d.version>=31?19:d.version>=30?18:d.version>=29?17:d.version>=28?16:d.version>=27?15:d.version>=26?14:d.version>=10?13:d.version>=9?12:d.version>=7?11:d.version>=5?10:d.version>=3?9:d.version===2?8:6)||!record(d.blocks)||
+  if(!state.combatLab||!record(d)||![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48].includes(d.version)||!keyOK(d.key)||
+     Object.keys(d).length!==(d.version>=48?25:d.version>=47?24:d.version>=44?23:d.version>=39?22:d.version>=32?21:d.version>=31?19:d.version>=30?18:d.version>=29?17:d.version>=28?16:d.version>=27?15:d.version>=26?14:d.version>=10?13:d.version>=9?12:d.version>=7?11:d.version>=5?10:d.version>=3?9:d.version===2?8:6)||!record(d.blocks)||
      Object.keys(d.blocks).length!==state.board.units.length||
      state.board.units.some(u=>!Object.hasOwn(d.blocks,u.id)||
        !Number.isSafeInteger(d.blocks[u.id])||d.blocks[u.id]<1||
@@ -1626,7 +1639,7 @@ export function projectSectionDiceLab(state,side){
   const d=state.diceLab,p=d.pending;
   const finished=!!sectionVictory(state)?.winner;
   // The command reducer accepts only the forced escape while a marsh leader is pending.
-  const mayAct=!finished&&!d.marshPending&&!d.leaderPhysical&&!d.rampagePhysical&&!d.escapePhysical;
+  const mayAct=!finished&&!d.marshPending&&!d.leaderPhysical&&!d.rampagePhysical&&!d.escapePhysical&&!d.marshMovePhysical;
   const blocker=d.marshPending?'LEADER_EVASION_PENDING':p?(p.review==='DISPUTED'?'PHYSICAL_ROLL_DISPUTED':resolutionBlocker(state,p)):null;
   const evasionOptions=d.marshPending?marshLeaderOptions(state):blocker==='LEADER_EVASION_PENDING'?leaderEvasionOptions(state):[];
   const evasionSide=d.marshPending?state.board.leaders.find(l=>l.id===d.marshPending.leaderId)?.side:sectionCombatSide(state)==='A'?'B':'A';
@@ -1642,6 +1655,7 @@ export function projectSectionDiceLab(state,side){
     ...(d.version>=32?{marshPending:structuredClone(d.marshPending),marshLast:structuredClone(d.marshLast)}:{}),
     ...(d.version>=44?{rampagePhysical:projectRampagePhysical(state,side),rampageDiceMode:state.diceModeAgreement.mode}:{}),
     ...(d.version>=47?{escapePhysical:projectEscapePhysical(state,side)}:{}),
+    ...(d.version>=48?{marshMovePhysical:projectMarshMovePhysical(state,side)}:{}),
     ...(d.version>=39?{leaderPhysical:d.leaderPhysical?{review:d.leaderPhysical.review,roll:structuredClone(d.leaderPhysical.check.roll)}:null,
       leaderDiceCount:!finished&&!d.marshPending&&blocker==='LEADER_CHECK_PENDING'&&['ACCEPTED','SERVER_GENERATED'].includes(p?.review)?leaderCheckLoss(state,d.retreatPending?.choice??null).leaderCasualtyCheck.diceCount:null,
       canReviewLeaderPhysical:!finished&&!d.marshPending&&side!==sectionCombatSide(state)&&d.leaderPhysical?.review==='AWAITING_OPPONENT',
@@ -1701,6 +1715,7 @@ export function resetSectionDiceTurn(next){
   if(next.diceLab.version>=39)next.diceLab.leaderPhysical=null;
   if(next.diceLab.version>=44)next.diceLab.rampagePhysical=null;
   if(next.diceLab.version>=47)next.diceLab.escapePhysical=null;
+  if(next.diceLab.version>=48)next.diceLab.marshMovePhysical=null;
   if(next.diceLab.version>=3)next.diceLab.morale=null;
   if(next.diceLab.version>=5)next.diceLab.retreatPending=null;
   if(next.diceLab.version>=7)next.diceLab.rampage=[];

@@ -194,6 +194,7 @@ function ancientsNextAction(state){
   if(state.historyLimitReached)return step(null,'Límite del diario alcanzado.');
   const cardDice=state.cardDicePhysical;
   if(cardDice)return step(cardDice.review==='AWAITING_OPPONENT'?other(turn):turn,cardDice.review==='AWAITING_OPPONENT'?'Revisar los dados físicos de la carta.':cardDice.review==='DISPUTED'?'Repetir la tirada rechazada de la carta.':'Declarar los dados físicos de la carta.');
+  if(d?.marshMovePhysical){const p=d.marshMovePhysical;return step(p.review==='AWAITING_OPPONENT'?other(p.roller):p.roller,p.review==='AWAITING_OPPONENT'?'Revisar los dados físicos de marisma.':p.review==='DISPUTED'?'Repetir la tirada de marisma rechazada.':'Declarar los dados físicos de marisma.');}
   if(d?.escapePhysical){const p=d.escapePhysical;return step(p.review==='AWAITING_OPPONENT'?other(p.roller):p.roller,p.review==='AWAITING_OPPONENT'?'Revisar los dados físicos de evasión.':p.review==='DISPUTED'?'Repetir la tirada de evasión rechazada.':'Declarar los dados físicos de evasión.');}
   if(d?.marshPending)return step(state.leaders?.find(l=>l.id===d.marshPending.leaderId)?.side??turn,'Resolver la evasión del líder en marisma.');
   if(d?.firstStrikePending)return step(other(turn),'Decidir si juega Primer golpe.');
@@ -281,7 +282,7 @@ function availableAncientsCombats(state){
   const c=state?.combatLab,d=state?.diceLab;
   return state?.status==='LAB_ONLY'&&state.you===state.turn&&state.phase==='LAB_RESOLUTION_PENDING'&&
     c?.movementClosed&&!c.plan&&d?.moveFireMove!=='SECOND'&&!d?.victory?.winner&&
-    !state.historyLimitReached&&!d?.marshPending&&!d?.battleBackPending&&!d?.momentumPending
+    !state.historyLimitReached&&!d?.marshPending&&!d?.marshMovePhysical&&!d?.battleBackPending&&!d?.momentumPending
     ?c.candidates??[]:[];
 }
 function ancientsCombatHexChoice(state,cell,index){
@@ -457,10 +458,10 @@ function renderAncientsActivity(state,moveIds=[],leaderMoveIds=[],attackIds=[]){
 // Defensive decisions do not belong exclusively to the turn owner.
 let ancientsCardDiceScope='';
 function renderAncientsCardDice(state){
-  const escape=state?.diceLab?.escapePhysical;
-  const p=state?.status==='LAB_ONLY'?(escape??state.cardDicePhysical):null;
+  const escape=state?.diceLab?.escapePhysical,marsh=state?.diceLab?.marshMovePhysical;
+  const p=state?.status==='LAB_ONLY'?(marsh??escape??state.cardDicePhysical):null;
   el('ancients-card-dice').hidden=!p;
-  el('ancients-card-dice-status').textContent=p?(escape?'Evasión del líder '+escape.leaderId+' · '+(escape.risk.terrain?'marisma':'unidad '+escape.risk.unitId)+' · paso '+escape.risk.step:p.field==='rallyFaces'?'Reagrupar':'Yo soy Espartaco')+': '+p.count+' dados. '+(p.faces?'Declaración: '+p.faces.join(', ')+'. ':'')+(p.review==='DISPUTED'?'Declaración rechazada.':p.review==='AWAITING_OPPONENT'?'Pendiente de revisión.':'Pendiente de declaración.'):'';
+  el('ancients-card-dice-status').textContent=p?(marsh?'Marisma · '+(marsh.risk.kind==='ATTACHED_LEADER'?'comprobación de líder '+marsh.risk.leaderId:marsh.risk.unitId??marsh.risk.leaderId)+' · hexágono '+marsh.risk.cell.col+','+marsh.risk.cell.row:escape?'Evasión del líder '+escape.leaderId+' · '+(escape.risk.terrain?'marisma':'unidad '+escape.risk.unitId)+' · paso '+escape.risk.step:p.field==='rallyFaces'?'Reagrupar':'Yo soy Espartaco')+': '+p.count+' dados. '+(p.faces?'Declaración: '+p.faces.join(', ')+'. ':'')+(p.review==='DISPUTED'?'Declaración rechazada.':p.review==='AWAITING_OPPONENT'?'Pendiente de revisión.':'Pendiente de declaración.'):'';
   const input=el('ancients-card-dice-faces');
   const scope=p?[state.matchId,state.you,state.revision].join(':'):'';
   if(ancientsCardDiceScope!==scope){input.value='';ancientsCardDiceScope=scope;}
@@ -618,7 +619,7 @@ function renderAncients() {
   const combat=cached.combatLab;
   const mfm=cached.diceLab?.moveFireMove,secondMove=mfm==='SECOND';
   const movementClosed=combat?.movementClosed===true&&!secondMove;
-  const marshPending=!!cached.diceLab?.marshPending;
+  const marshPending=!!(cached.diceLab?.marshPending||cached.diceLab?.marshMovePhysical);
   const movementLocked=movementClosed||marshPending;
   const next=ancientsNextAction(cached);
   el('ancients-next-action').textContent=next.side===null?next.label:
@@ -752,7 +753,7 @@ function renderAncients() {
     exitButton.disabled=!isTurn||movementLocked||noMove||cached.phase!=='LAB_RESOLUTION_PENDING'||!ancientsDraft||ancientsDraft.kind==='LEADER'||!authorized;
     exitButton.textContent='Salir por borde enemigo (+'+(rule?.banners??1)+' med.)';
   }
-  el('ancients-end').disabled=!isTurn||cached.phase!=='LAB_RESOLUTION_PENDING'||Boolean(combat?.plan)||!!cached.diceLab?.battleBackPending||!!cached.diceLab?.momentumPending||!!cached.diceLab?.bonusClosePending||!!combat?.pendingWarriorCharges?.length||!!cached.diceLab?.marshPending;
+  el('ancients-end').disabled=!isTurn||cached.phase!=='LAB_RESOLUTION_PENDING'||Boolean(combat?.plan)||!!cached.diceLab?.battleBackPending||!!cached.diceLab?.momentumPending||!!cached.diceLab?.bonusClosePending||!!combat?.pendingWarriorCharges?.length||marshPending;
   el('ancients-finish-movement').hidden=!combat;
   const finishMove=el('ancients-finish-movement');
   finishMove.textContent=mfm==='FIRST'&&movementClosed?'Terminar disparos / segundo movimiento':'Terminar movimiento';
@@ -762,7 +763,7 @@ function renderAncients() {
     !ancientsDraft?.path.length||!!(ancientsDraft?.kind!=='LEADER'&&ancientsDraft?.path.length&&(cached.board??[]).some(u=>u.col===ancientsDraft.path.at(-1).col&&u.row===ancientsDraft.path.at(-1).row));
   el('ancients-route-status').textContent=ancientsDraft
     ? `${ancientsDraft.kind==='LEADER'?'Líder':'Unidad'} ${ancientsDraft.unitId}: ${ancientsDraft.path.length} hexágonos. Confirma para validar en el servidor.`
-    : marshPending?'Resuelve la evasión del líder antes de continuar.':darken&&!movementClosed?'Oscurecer el cielo: solo disparos; cierra la fase de movimiento.':clash&&!movementClosed?'Choque de escudos: las unidades no se mueven antes del combate. Cierra la fase de movimiento.':movementClosed?'Movimiento cerrado. Prepara un ataque si está disponible.':`${selectable.length} unidades ordenadas disponibles; selecciona una sobre el tablero.`;
+    : marshPending?'Resuelve los dados de marisma o la evasión del líder antes de continuar.':darken&&!movementClosed?'Oscurecer el cielo: solo disparos; cierra la fase de movimiento.':clash&&!movementClosed?'Choque de escudos: las unidades no se mueven antes del combate. Cierra la fase de movimiento.':movementClosed?'Movimiento cerrado. Prepara un ataque si está disponible.':`${selectable.length} unidades ordenadas disponibles; selecciona una sobre el tablero.`;
   el('ancients-combat').hidden=!combat||(!movementClosed&&!marshPending);
   const choice=el('ancients-ranged-choice'),oldChoice=choice.value;
   choice.replaceChildren();
@@ -1043,7 +1044,7 @@ function selectAncientsHex(cell){
     return;
   }
   if(cached?.status!=='LAB_ONLY'||cached.diceLab?.victory?.winner||cached.historyLimitReached||cached.turn!==cached.you||
-     cached.phase!=='LAB_RESOLUTION_PENDING'||cached.diceLab?.marshPending||(cached.combatLab?.movementClosed&&cached.diceLab?.moveFireMove!=='SECOND')||(cached.effectiveCardInPlay??cached.cardInPlay)==='CLASH_OF_SHIELDS'||cached.diceLab?.darken)return;
+     cached.phase!=='LAB_RESOLUTION_PENDING'||cached.diceLab?.marshPending||cached.diceLab?.marshMovePhysical||(cached.combatLab?.movementClosed&&cached.diceLab?.moveFireMove!=='SECOND')||(cached.effectiveCardInPlay??cached.cardInPlay)==='CLASH_OF_SHIELDS'||cached.diceLab?.darken)return;
   const geometry=getBoardGeometry(cached.scenario?.geometry);
   if(!geometry.inBounds(cell))return;
   const units=cached.board??[];
@@ -1589,7 +1590,7 @@ if(el('ancients-exit-unit'))action('ancients-exit-unit',()=>{
 });
 action('ancients-select-leader',async()=>{
   if(cached?.status!=='LAB_ONLY'||cached.diceLab?.victory?.winner||cached.historyLimitReached||cached.turn!==cached.you||
-     cached.phase!=='LAB_RESOLUTION_PENDING'||cached.diceLab?.marshPending||(cached.combatLab?.movementClosed&&cached.diceLab?.moveFireMove!=='SECOND')||(cached.effectiveCardInPlay??cached.cardInPlay)==='CLASH_OF_SHIELDS'||cached.diceLab?.darken)throw Error('ACCION_NO_DISPONIBLE');
+     cached.phase!=='LAB_RESOLUTION_PENDING'||cached.diceLab?.marshPending||cached.diceLab?.marshMovePhysical||(cached.combatLab?.movementClosed&&cached.diceLab?.moveFireMove!=='SECOND')||(cached.effectiveCardInPlay??cached.cardInPlay)==='CLASH_OF_SHIELDS'||cached.diceLab?.darken)throw Error('ACCION_NO_DISPONIBLE');
   const leader=(cached.leaders??[]).find(l=>l.id===
     el('ancients-leader-choice').value&&l.side===cached.you);
   if(!leader||!(cached.orderedLeaderIds??[]).includes(leader.id)||
@@ -1620,10 +1621,10 @@ action('ancients-move',()=>{
 });
 action('ancients-revise-orders',()=>sendAncients('REVISE_SECTION_ORDERS_LAB'));
 action('ancients-revise-movement',()=>sendAncients('REVISE_SECTION_MOVEMENT_LAB'));
-action('ancients-card-dice-declare',()=>sendAncients(cached?.diceLab?.escapePhysical?'DECLARE_SECTION_ESCAPE_PHYSICAL_LAB':'DECLARE_SECTION_CARD_PHYSICAL_LAB',{faces:el('ancients-card-dice-faces').value.toUpperCase().trim().split(/[\s,;]+/).filter(Boolean)}));
-action('ancients-card-dice-accept',()=>sendAncients(cached?.diceLab?.escapePhysical?'REVIEW_SECTION_ESCAPE_PHYSICAL_LAB':'REVIEW_SECTION_CARD_PHYSICAL_LAB',{accept:true}));
-action('ancients-card-dice-reject',()=>sendAncients(cached?.diceLab?.escapePhysical?'REVIEW_SECTION_ESCAPE_PHYSICAL_LAB':'REVIEW_SECTION_CARD_PHYSICAL_LAB',{accept:false}));
-action('ancients-card-dice-retry',()=>sendAncients(cached?.diceLab?.escapePhysical?'RETRY_SECTION_ESCAPE_PHYSICAL_LAB':'RETRY_SECTION_CARD_PHYSICAL_LAB'));
+action('ancients-card-dice-declare',()=>sendAncients(cached?.diceLab?.marshMovePhysical?'DECLARE_SECTION_MARSH_PHYSICAL_LAB':cached?.diceLab?.escapePhysical?'DECLARE_SECTION_ESCAPE_PHYSICAL_LAB':'DECLARE_SECTION_CARD_PHYSICAL_LAB',{faces:el('ancients-card-dice-faces').value.toUpperCase().trim().split(/[\s,;]+/).filter(Boolean)}));
+action('ancients-card-dice-accept',()=>sendAncients(cached?.diceLab?.marshMovePhysical?'REVIEW_SECTION_MARSH_PHYSICAL_LAB':cached?.diceLab?.escapePhysical?'REVIEW_SECTION_ESCAPE_PHYSICAL_LAB':'REVIEW_SECTION_CARD_PHYSICAL_LAB',{accept:true}));
+action('ancients-card-dice-reject',()=>sendAncients(cached?.diceLab?.marshMovePhysical?'REVIEW_SECTION_MARSH_PHYSICAL_LAB':cached?.diceLab?.escapePhysical?'REVIEW_SECTION_ESCAPE_PHYSICAL_LAB':'REVIEW_SECTION_CARD_PHYSICAL_LAB',{accept:false}));
+action('ancients-card-dice-retry',()=>sendAncients(cached?.diceLab?.marshMovePhysical?'RETRY_SECTION_MARSH_PHYSICAL_LAB':cached?.diceLab?.escapePhysical?'RETRY_SECTION_ESCAPE_PHYSICAL_LAB':'RETRY_SECTION_CARD_PHYSICAL_LAB'));
 action('ancients-propose-dice-mode',()=>sendAncients('PROPOSE_SECTION_DICE_MODE_LAB',{mode:cached.diceModeAgreement?.mode==='DIGITAL'?'PHYSICAL':'DIGITAL'}));
 action('ancients-accept-dice-mode',()=>sendAncients('REVIEW_SECTION_DICE_MODE_LAB',{accept:true}));
 action('ancients-reject-dice-mode',()=>sendAncients('REVIEW_SECTION_DICE_MODE_LAB',{accept:false}));

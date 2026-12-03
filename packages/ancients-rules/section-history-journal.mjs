@@ -125,7 +125,7 @@ function validScenarioMetadata(s){
 /** Lab-only setup: server determines shuffled card inventory and scenario metadata. */
 export function initializeSectionHistoryLab({cardInstances,handSizes,board,sectorCells,scenario,scenarioObjectives,scenarioRules,
   startingSide='A',randomIndex=randomInt,movementUnitTypes=undefined,
-  movementTerrain=[],sectorPerspective='FIXED',enableLeaderLab=false,enableCombatLab=false,enableDiceLab=false,enableCasualtyLab=false,enableMoraleLab=false,enableRetreatLab=false,enableRetreatLeaderLab=false,enableLeaderEscapeLab=false,enableRampageLab=false,enableRampageLeaderLab=false,enableElephantRetreatLeaderLab=false,victoryTargets=null,enableCloseCombatLab=false,enableUnitEvadeLab=false,enableBattleBackLab=false,enableMomentumLab=false,enableBonusCloseLab=false,enableElephantCloseLab=false,enableSpecialCloseLab=false,enableSpecialFootLab=false,enableLoneLeaderCombatLab=false,enableDeckRecycleLab=false,enableLongHistoryLab=false,enableSelectionCardsLab=false,enableGroupCardsLab=false,enableAttackCardsLab=false,enableLeadershipCardsLab=false,enableFireCardsLab=false,enableMoveFireMoveLab=false,enableRallyLab=false,enableSpartacusLab=false,enableCounterAttackLab=false,enableFirstStrikeLab=false,enableRampageOwnershipLab=false,enableAttachedElephantRetreatLab=false,enableRequiredPhysicalRetryLab=false,enablePreserveMarshRetreatRoutesLab=false,enableRestrictCounterLeadershipFallbackLab=false,enableRequireCompleteCombatLab=false,enablePhysicalLeaderCheckLab=false,enableReviseSectionOrdersLab=false,enableReviseSectionMovementLab=false,enableAgreeDiceModeLab=false,enablePhysicalCardDiceLab=false,enablePhysicalRampageDiceLab=false,enablePhysicalRampageLeaderDiceLab=false,enablePhysicalBlockerLeaderDiceLab=false,enablePhysicalEscapeDiceLab=false}={}) {
+  movementTerrain=[],sectorPerspective='FIXED',enableLeaderLab=false,enableCombatLab=false,enableDiceLab=false,enableCasualtyLab=false,enableMoraleLab=false,enableRetreatLab=false,enableRetreatLeaderLab=false,enableLeaderEscapeLab=false,enableRampageLab=false,enableRampageLeaderLab=false,enableElephantRetreatLeaderLab=false,victoryTargets=null,enableCloseCombatLab=false,enableUnitEvadeLab=false,enableBattleBackLab=false,enableMomentumLab=false,enableBonusCloseLab=false,enableElephantCloseLab=false,enableSpecialCloseLab=false,enableSpecialFootLab=false,enableLoneLeaderCombatLab=false,enableDeckRecycleLab=false,enableLongHistoryLab=false,enableSelectionCardsLab=false,enableGroupCardsLab=false,enableAttackCardsLab=false,enableLeadershipCardsLab=false,enableFireCardsLab=false,enableMoveFireMoveLab=false,enableRallyLab=false,enableSpartacusLab=false,enableCounterAttackLab=false,enableFirstStrikeLab=false,enableRampageOwnershipLab=false,enableAttachedElephantRetreatLab=false,enableRequiredPhysicalRetryLab=false,enablePreserveMarshRetreatRoutesLab=false,enableRestrictCounterLeadershipFallbackLab=false,enableRequireCompleteCombatLab=false,enablePhysicalLeaderCheckLab=false,enableReviseSectionOrdersLab=false,enableReviseSectionMovementLab=false,enableAgreeDiceModeLab=false,enablePhysicalCardDiceLab=false,enablePhysicalRampageDiceLab=false,enablePhysicalRampageLeaderDiceLab=false,enablePhysicalBlockerLeaderDiceLab=false,enablePhysicalEscapeDiceLab=false,enablePhysicalMarshMoveDiceLab=false}={}) {
   if(scenario!==undefined&&!validScenarioMetadata(scenario))fail('INVALID_SECTION_SCENARIO_METADATA');
   const geometry=getBoardGeometry(scenario?.geometry);
   if(geometry.id===OFFICIAL_BOARD_GEOMETRY&&(!movementUnitTypes||!enableFirstStrikeLab||sectorPerspective!=='PLAYER_RELATIVE'))fail('OFFICIAL_GEOMETRY_REQUIRES_FULL_LAB');
@@ -182,7 +182,8 @@ export function initializeSectionHistoryLab({cardInstances,handSizes,board,secto
       typeof enablePhysicalRampageDiceLab!=='boolean'||(enablePhysicalRampageDiceLab&&!enablePhysicalCardDiceLab)||
       typeof enablePhysicalRampageLeaderDiceLab!=='boolean'||(enablePhysicalRampageLeaderDiceLab&&!enablePhysicalRampageDiceLab)||
       typeof enablePhysicalBlockerLeaderDiceLab!=='boolean'||(enablePhysicalBlockerLeaderDiceLab&&!enablePhysicalRampageLeaderDiceLab)||
-      typeof enablePhysicalEscapeDiceLab!=='boolean'||(enablePhysicalEscapeDiceLab&&!enablePhysicalBlockerLeaderDiceLab)))fail('INVALID_SECTION_HISTORY_SETUP');
+      typeof enablePhysicalEscapeDiceLab!=='boolean'||(enablePhysicalEscapeDiceLab&&!enablePhysicalBlockerLeaderDiceLab)||
+      typeof enablePhysicalMarshMoveDiceLab!=='boolean'||(enablePhysicalMarshMoveDiceLab&&!enablePhysicalEscapeDiceLab)))fail('INVALID_SECTION_HISTORY_SETUP');
   const pieces=[...board.units.map(x=>({...x,kind:'UNIT'})),...board.leaders.map(x=>({...x,kind:'LEADER'}))];
   if(!pieces.every(x=>isRecord(x)&&validId(x.id)&&SIDES.includes(x.side)&&goodLoc(x,geometry))||
     !same(pieces.map(x=>x.id))||!same(board.units.map(loc))||!same(board.leaders.map(loc))||
@@ -213,7 +214,7 @@ export function initializeSectionHistoryLab({cardInstances,handSizes,board,secto
       terrain:copy(movementTerrain)};
     if(enableLeaderLab)state.leaderLab={movedLeaderIds:[],joinedUnitIds:[]};
     if(enableCombatLab)state.combatLab={movementClosed:false,movement:{},plan:null};
-    if(enableDiceLab)state.diceLab=initializeSectionDiceLab(state.footLab.unitTypes,{casualties:enableCasualtyLab,morale:enableMoraleLab,retreat:enableRetreatLab,retreatLeaders:enableRetreatLeaderLab,leaderEscape:enableLeaderEscapeLab,rampage:enableRampageLab,rampageLeaders:enableRampageLeaderLab,elephantRetreatLeaders:enableElephantRetreatLeaderLab,victoryTargets,closeCombat:enableCloseCombatLab,unitEvade:enableUnitEvadeLab,battleBack:enableBattleBackLab,momentum:enableMomentumLab,bonusClose:enableBonusCloseLab,elephantClose:enableElephantCloseLab,specialClose:enableSpecialCloseLab,specialFoot:enableSpecialFootLab,loneLeaderCombat:enableLoneLeaderCombatLab,deckRecycle:enableDeckRecycleLab,longHistory:enableLongHistoryLab,selectionCards:enableSelectionCardsLab,groupCards:enableGroupCardsLab,attackCards:enableAttackCardsLab,leadershipCards:enableLeadershipCardsLab,fireCards:enableFireCardsLab,moveFireMove:enableMoveFireMoveLab,rally:enableRallyLab,spartacus:enableSpartacusLab,counterAttack:enableCounterAttackLab,firstStrike:enableFirstStrikeLab,marsh:movementTerrain.some(t=>t.kind==='MARSH'),rampageOwnership:enableRampageOwnershipLab,attachedElephantRetreat:enableAttachedElephantRetreatLab,requirePhysicalRetry:enableRequiredPhysicalRetryLab,preserveMarshRetreatRoutes:enablePreserveMarshRetreatRoutesLab,restrictCounterLeadershipFallback:enableRestrictCounterLeadershipFallbackLab,requireCompleteCombat:enableRequireCompleteCombatLab,physicalLeaderCheck:enablePhysicalLeaderCheckLab,reviseSectionOrders:enableReviseSectionOrdersLab,reviseSectionMovement:enableReviseSectionMovementLab,agreeDiceMode:enableAgreeDiceModeLab,physicalCardDice:enablePhysicalCardDiceLab,physicalRampageDice:enablePhysicalRampageDiceLab,physicalRampageLeaderDice:enablePhysicalRampageLeaderDiceLab,physicalBlockerLeaderDice:enablePhysicalBlockerLeaderDiceLab,physicalEscapeDice:enablePhysicalEscapeDiceLab});
+    if(enableDiceLab)state.diceLab=initializeSectionDiceLab(state.footLab.unitTypes,{casualties:enableCasualtyLab,morale:enableMoraleLab,retreat:enableRetreatLab,retreatLeaders:enableRetreatLeaderLab,leaderEscape:enableLeaderEscapeLab,rampage:enableRampageLab,rampageLeaders:enableRampageLeaderLab,elephantRetreatLeaders:enableElephantRetreatLeaderLab,victoryTargets,closeCombat:enableCloseCombatLab,unitEvade:enableUnitEvadeLab,battleBack:enableBattleBackLab,momentum:enableMomentumLab,bonusClose:enableBonusCloseLab,elephantClose:enableElephantCloseLab,specialClose:enableSpecialCloseLab,specialFoot:enableSpecialFootLab,loneLeaderCombat:enableLoneLeaderCombatLab,deckRecycle:enableDeckRecycleLab,longHistory:enableLongHistoryLab,selectionCards:enableSelectionCardsLab,groupCards:enableGroupCardsLab,attackCards:enableAttackCardsLab,leadershipCards:enableLeadershipCardsLab,fireCards:enableFireCardsLab,moveFireMove:enableMoveFireMoveLab,rally:enableRallyLab,spartacus:enableSpartacusLab,counterAttack:enableCounterAttackLab,firstStrike:enableFirstStrikeLab,marsh:movementTerrain.some(t=>t.kind==='MARSH'),rampageOwnership:enableRampageOwnershipLab,attachedElephantRetreat:enableAttachedElephantRetreatLab,requirePhysicalRetry:enableRequiredPhysicalRetryLab,preserveMarshRetreatRoutes:enablePreserveMarshRetreatRoutesLab,restrictCounterLeadershipFallback:enableRestrictCounterLeadershipFallbackLab,requireCompleteCombat:enableRequireCompleteCombatLab,physicalLeaderCheck:enablePhysicalLeaderCheckLab,reviseSectionOrders:enableReviseSectionOrdersLab,reviseSectionMovement:enableReviseSectionMovementLab,agreeDiceMode:enableAgreeDiceModeLab,physicalCardDice:enablePhysicalCardDiceLab,physicalRampageDice:enablePhysicalRampageDiceLab,physicalRampageLeaderDice:enablePhysicalRampageLeaderDiceLab,physicalBlockerLeaderDice:enablePhysicalBlockerLeaderDiceLab,physicalEscapeDice:enablePhysicalEscapeDiceLab,physicalMarshMoveDice:enablePhysicalMarshMoveDiceLab});
   }else if(enableLeaderLab||enableCombatLab||!Array.isArray(movementTerrain)||movementTerrain.length>0){
     fail('FOOT_TERRAIN_REQUIRES_FOOT_LAB');
   }
@@ -640,7 +641,7 @@ function correctionContext(state,side){
     Object.hasOwn(BASE_SECTION_CARD_LIMITS,state.activeCard?.definitionId)&&
     !sectionVictory(state)?.winner&&state.revision<sectionHistoryCommandLimit(state)&&
     !state.combatLab.movementClosed&&!state.combatLab.plan&&
-    !state.diceLab.pending&&!state.diceLab.leaderPhysical&&!state.diceLab.marshPending&&
+    !state.diceLab.pending&&!state.diceLab.leaderPhysical&&!state.diceLab.marshPending&&!state.diceLab.marshMovePhysical&&
     !state.diceLab.resolvedUnitIds.length&&!state.diceLab.firstStrike?.window&&
     !state.diceLab.last?.battleBackPending&&!state.diceLab.last?.momentum?.pending&&!state.diceLab.last?.momentum?.bonusPending;
 }
@@ -865,6 +866,7 @@ export function assertSectionHistoryLab(s){
   assertMovementCorrection(s);
   assertDiceModeAgreement(s);
   assertCardDicePhysical(s);
+  assertMarshMovePhysical(s);
   if((s.phase==='AWAIT_CARD')!== (s.activeCard===null)||
      (s.phase==='AWAIT_CARD'&&(s.cardPlay!==null||s.handAtPlay!==null||s.orderSnapshot!==null))||
      (s.phase!=='AWAIT_CARD'&&(!isRecord(s.cardPlay)||!isRecord(s.handAtPlay)))||
@@ -874,7 +876,85 @@ export function assertSectionHistoryLab(s){
 }
 
 /** Deterministic command step; the caller controls actor via authenticated session. */
+const MARSH_MOVE_TYPES=new Set(['MOVE_SECTION_FOOT_PATH_V2','MOVE_SECTION_MOUNTED_PATH_V1','MOVE_SECTION_LEADER_PATH_V1']);
+const MARSH_MOVE_COMMANDS=new Set(['DECLARE_SECTION_MARSH_PHYSICAL_LAB','REVIEW_SECTION_MARSH_PHYSICAL_LAB','RETRY_SECTION_MARSH_PHYSICAL_LAB']);
+class MarshRiskRequired extends Error{
+  constructor(risk){super('MARSH_RISK_REQUIRED');this.risk=risk;}
+}
+const validMarshFaces=(faces,count)=>Array.isArray(faces)&&faces.length===count&&[...faces].every(f=>ANCIENTS_BATTLE_DIE_FACES.includes(f));
+function marshMoveMode(state){
+  return state.diceLab?.version>=48&&state.diceModeAgreement.mode==='PHYSICAL';
+}
+// Re-run the same authorized movement on a disposable board. No private
+// snapshot or random stream is stored in the pending decision.
+function marshalMovement(state,p,accepted,previewOnly){
+  const clean=copy(state);clean.diceLab.marshMovePhysical=null;clean.movementCorrection=null;
+  return reduceSectionHistoryLabCommand(clean,{...p.move,expectedRevision:state.revision},accepted,previewOnly);
+}
+function assertMarshMovePhysical(state){
+  const d=state.diceLab;
+  if(!(d?.version>=48))return;
+  const p=d.marshMovePhysical;
+  if(p===null)return;
+  if(!marshMoveMode(state)||!isRecord(p)||Object.keys(p).length!==5||
+    !Number.isSafeInteger(p.revision)||p.revision<1||p.revision>state.revision||
+    !isRecord(p.move)||Object.keys(p.move).length!==4||!MARSH_MOVE_TYPES.has(p.move.type)||
+    p.move.actor!==state.turn||!validId(p.move[p.move.type==='MOVE_SECTION_LEADER_PATH_V1'?'leaderId':'unitId'])||
+    !Array.isArray(p.move.path)||!p.move.path.length||p.move.path.length>4||
+    !p.move.path.every(c=>isRecord(c)&&Object.keys(c).length===2&&geometryOf(state).inBounds(c))||
+    !Array.isArray(p.accepted)||p.accepted.length>8||!isRecord(p.risk)||
+    state.phase!=='LAB_RESOLUTION_PENDING'||state.movementCorrection||d.marshPending||d.escapePhysical||d.pending)
+      fail('INVALID_MARSH_MOVE_PHYSICAL_STATE');
+  const probe=marshalMovement(state,p,p.accepted,true);
+  if(!probe.marshRisk||JSON.stringify(probe.marshRisk)!==JSON.stringify(p.risk))fail('INVALID_MARSH_MOVE_PHYSICAL_STATE');
+  if(p.declaration!==null&&(!isRecord(p.declaration)||Object.keys(p.declaration).length!==2||
+    !['AWAITING_OPPONENT','DISPUTED'].includes(p.declaration.review)||!validMarshFaces(p.declaration.faces,p.risk.count)))
+    fail('INVALID_MARSH_MOVE_PHYSICAL_STATE');
+}
+function marshDecisionResult(state,next,event){
+  next.revision=state.revision+1;next.movementCorrection=null;
+  assertSectionHistoryLab(next);
+  return {accepted:true,nextState:next,publicEvent:Object.freeze({sequence:next.revision,...event}),
+    cardPlayAuthorized:false,ordersAuthorized:false,attackAuthorized:false,movementAppliedInLab:false,
+    officialMovementAuthorized:false,combatResolved:false};
+}
+function applyMarshMovePhysical(state,command){
+  const p=state.diceLab?.marshMovePhysical;
+  if(!p)return reject('MARSH_MOVE_PHYSICAL_NOT_AVAILABLE');
+  const roller=p.move.actor==='A'?'B':'A',side=command.actor;
+  const next=copy(state),n=next.diceLab.marshMovePhysical;
+  const info={roller,risk:copy(p.risk),riskIndex:p.accepted.length};
+  let event;
+  if(command.type==='DECLARE_SECTION_MARSH_PHYSICAL_LAB'){
+    if(side!==roller||p.declaration!==null)return reject('MARSH_MOVE_PHYSICAL_NOT_AVAILABLE');
+    if(!validMarshFaces(command.faces,p.risk.count))return reject('INVALID_MARSH_MOVE_PHYSICAL_DECLARATION');
+    n.declaration={review:'AWAITING_OPPONENT',faces:[...command.faces]};
+    event={kind:'SECTION_MARSH_PHYSICAL_DECLARED_LAB',side,...info,faces:[...command.faces]};
+  }else if(command.type==='RETRY_SECTION_MARSH_PHYSICAL_LAB'){
+    if(side!==roller||p.declaration?.review!=='DISPUTED')return reject('MARSH_MOVE_PHYSICAL_NOT_AVAILABLE');
+    n.declaration=null;event={kind:'SECTION_MARSH_PHYSICAL_RETRY_LAB',side,...info};
+  }else{
+    if(side===roller||p.declaration?.review!=='AWAITING_OPPONENT'||typeof command.accept!=='boolean')
+      return reject('MARSH_MOVE_PHYSICAL_REVIEW_NOT_AVAILABLE');
+    if(!command.accept)n.declaration.review='DISPUTED';
+    else{
+      n.accepted.push([...p.declaration.faces]);n.declaration=null;
+      const result=marshalMovement(state,p,n.accepted,false);
+      if(result.marshRisk)n.risk=result.marshRisk;
+      else{
+        if(!result.accepted)fail('INVALID_MARSH_MOVE_PHYSICAL_STATE');
+        return {...result,publicEvent:Object.freeze({...result.publicEvent,
+          marshReview:{...info,reviewedBy:side,accepted:true}})};
+      }
+    }
+    event={kind:'SECTION_MARSH_PHYSICAL_REVIEWED_LAB',side,...info,faces:[...p.declaration.faces],review:command.accept?'ACCEPTED':'DISPUTED'};
+  }
+  return marshDecisionResult(state,next,event);
+}
 export function applySectionHistoryLabCommand(state,command={}){
+  return reduceSectionHistoryLabCommand(state,command);
+}
+function reduceSectionHistoryLabCommand(state,command,marshFaces=undefined,previewOnly=false){
   assertSectionHistoryLab(state);
   if(!isRecord(command)||!SIDES.includes(command.actor)||
      !Number.isSafeInteger(command.expectedRevision)||command.expectedRevision<0)
@@ -885,6 +965,8 @@ export function applySectionHistoryLabCommand(state,command={}){
   // Defensive review and mandatory leader evasion belong to the opponent.
   // All other commands require the acting side.
   const actingSide=SECTION_DICE_COMMANDS.includes(command.type)?sectionCombatSide(state):state.turn;
+  if(MARSH_MOVE_COMMANDS.has(command.type))return applyMarshMovePhysical(state,command);
+  if(state.diceLab?.marshMovePhysical)return reject('MARSH_MOVE_PHYSICAL_DECISION_PENDING');
   const escapeCommand=SECTION_ESCAPE_PHYSICAL_COMMANDS.includes(command.type);
   if(state.diceLab?.escapePhysical&&!escapeCommand)return reject('ESCAPE_PHYSICAL_DECISION_PENDING');
   if(escapeCommand&&!state.diceLab?.escapePhysical)return reject('ESCAPE_PHYSICAL_NOT_AVAILABLE');
@@ -1406,17 +1488,50 @@ export function applySectionHistoryLabCommand(state,command={}){
   }else return reject('UNSUPPORTED_LAB_COMMAND');
   // Terrain dice are authoritative and part of the same accepted command.
   if(next.diceLab?.version>=32&&['MOVE_SECTION_FOOT_PATH_V2','MOVE_SECTION_MOUNTED_PATH_V1','MOVE_SECTION_LEADER_PATH_V1','CHOOSE_SECTION_MOMENTUM_LAB'].includes(command.type)&&pathHasMarsh(state.footLab.terrain,command.path)){
-    const revision=state.revision+1;
-    let marshChecks;
-    if(command.type==='MOVE_SECTION_LEADER_PATH_V1'){
-      marshChecks=applyMarshLeaderPath(next,command.leaderId,command.path,revision);
-    }else{
-      const id=publicEvent.unitId,unit=state.board.units.find(u=>u.id===id);
-      const attached=state.board.leaders.find(l=>l.side===unit.side&&loc(l)===loc(unit));
-      marshChecks=applyMarshUnitPath(next,id,attached?.id,command.path,revision);
-      if(!next.board.units.some(u=>u.id===id)&&next.diceLab.last?.momentum?.bonusPending)next.diceLab.last.momentum.bonusPending=false;
+    const revision=state.revision+1,physical=marshMoveMode(state)&&MARSH_MOVE_TYPES.has(command.type);
+    let marshChecks,used=0;
+    const prefix=marshFaces??[];
+    const physicalDraw=physical?(count,risk)=>{
+      if(used===prefix.length)throw new MarshRiskRequired({...risk,count});
+      const faces=prefix[used++];
+      if(!validMarshFaces(faces,count))fail('INVALID_MARSH_MOVE_PHYSICAL_STATE');
+      return [...faces];
+    }:undefined;
+    try{
+      if(command.type==='MOVE_SECTION_LEADER_PATH_V1'){
+        marshChecks=applyMarshLeaderPath(next,command.leaderId,command.path,revision,physicalDraw);
+      }else{
+        const id=publicEvent.unitId,unit=state.board.units.find(u=>u.id===id);
+        const attached=state.board.leaders.find(l=>l.side===unit.side&&loc(l)===loc(unit));
+        marshChecks=applyMarshUnitPath(next,id,attached?.id,command.path,revision,physicalDraw);
+        if(!next.board.units.some(u=>u.id===id)&&next.diceLab.last?.momentum?.bonusPending)next.diceLab.last.momentum.bonusPending=false;
+      }
+    }catch(error){
+      if(!(error instanceof MarshRiskRequired))throw error;
+      if(marshFaces!==undefined)return {marshRisk:error.risk};
+      const staged=copy(state);
+      const move={type:command.type,actor:side,
+        ...(command.type==='MOVE_SECTION_LEADER_PATH_V1'?{leaderId:command.leaderId}:{unitId:command.unitId}),
+        path:copy(publicEvent.path)};
+      staged.diceLab.marshMovePhysical={move,revision,accepted:[],risk:error.risk,declaration:null};
+      return marshDecisionResult(state,staged,{kind:'SECTION_MARSH_MOVE_STAGED_LAB',side,
+        ...('leaderId'in move?{leaderId:move.leaderId}:{unitId:move.unitId}),path:move.path,risk:error.risk});
     }
+    if(physical&&used!==prefix.length)fail('INVALID_MARSH_MOVE_PHYSICAL_STATE');
+    if(previewOnly)return {marshComplete:true};
     publicEvent={...publicEvent,marshChecks};
+    if(physical){
+      const id=publicEvent.unitId??publicEvent.leaderId;
+      const piece=(command.type==='MOVE_SECTION_LEADER_PATH_V1'?next.board.leaders:next.board.units).find(p=>p.id===id);
+      const end=piece?{col:piece.col,row:piece.row}:marshChecks.at(-1).cell;
+      const index=publicEvent.path.findIndex(c=>loc(c)===loc(end));
+      if(index<0)fail('INVALID_MARSH_MOVE_PHYSICAL_STATE');
+      if(index<publicEvent.path.length-1)publicEvent={...publicEvent,plannedPath:publicEvent.path,path:publicEvent.path.slice(0,index+1),to:end,interrupted:true};
+      if(command.type==='MOVE_SECTION_LEADER_PATH_V1'&&!piece&&publicEvent.joinedUnit){
+        next.leaderLab.joinedUnitIds=next.leaderLab.joinedUnitIds.filter(id=>id!==publicEvent.joinedUnit);
+        publicEvent={...publicEvent,joinedUnit:null};
+      }
+    }
   }
   next.revision=state.revision+1;
   publicEvent=settleSectionVictory(next,publicEvent,command.type==='END_EXPERIMENTAL_TURN');
@@ -1482,7 +1597,7 @@ function canReviseSectionOrders(state,side){
     !sectionVictory(state)?.winner&&state.revision<sectionHistoryCommandLimit(state)&&
     !state.combatLab.movementClosed&&!state.combatLab.plan&&
     !state.footLab.movedUnitIds.length&&!state.leaderLab.movedLeaderIds.length&&!state.leaderLab.joinedUnitIds.length&&
-    !state.diceLab.pending&&!state.diceLab.leaderPhysical&&!state.diceLab.marshPending&&
+    !state.diceLab.pending&&!state.diceLab.leaderPhysical&&!state.diceLab.marshPending&&!state.diceLab.marshMovePhysical&&
     !state.diceLab.resolvedUnitIds.length&&!state.diceLab.firstStrike?.window&&
     !state.diceLab.last?.battleBackPending&&!state.diceLab.last?.momentum?.pending&&!state.diceLab.last?.momentum?.bonusPending;
 }
@@ -1540,7 +1655,7 @@ export function projectSectionHistoryLab(state,side){
         combatLab:{movementClosed:state.combatLab.movementClosed,
           plan:copy(state.combatLab.plan),
           ...(state.diceLab?.version>=18?{pendingWarriorCharges:pendingWarriorCharges(state)}:{}),
-          candidates:state.revision<sectionHistoryCommandLimit(state)&&!sectionVictory(state)?.winner&&state.turn===side&&state.combatLab.movementClosed&&!state.combatLab.plan&&!state.diceLab?.marshPending&&!state.diceLab?.last?.battleBackPending&&!state.diceLab?.last?.momentum?.pending
+          candidates:state.revision<sectionHistoryCommandLimit(state)&&!sectionVictory(state)?.winner&&state.turn===side&&state.combatLab.movementClosed&&!state.combatLab.plan&&!state.diceLab?.marshPending&&!state.diceLab?.marshMovePhysical&&!state.diceLab?.last?.battleBackPending&&!state.diceLab?.last?.momentum?.pending
             ?state.diceLab?.last?.momentum?.bonusPending?bonusCloseCandidates(state):state.orderSnapshot.pieces.filter(p=>p.kind==='UNIT'&&p.side===side)
               .flatMap(p=>combatTargets(state).filter(u=>u.side!==side).flatMap(u=>{
                 const ranged=screenRangedPlan(state,p.id,u.id);
