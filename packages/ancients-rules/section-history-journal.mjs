@@ -1214,7 +1214,9 @@ function reduceSectionHistoryLabCommand(state,command,marshFaces=undefined,previ
       ? 'UNAVAILABLE':result.transition.battleAfterMovement;
     // The reducer determines every changed cell and public event field.
     // A client cannot supply its own board, rules or movement result.
-    next.board.units=result.nextState.board.units;
+    // The core path proposal freezes its board. Terrain consequences
+    // must operate on a mutable, detached authoritative board.
+    next.board.units=copy(result.nextState.board.units);
     next.footLab.movedUnitIds=result.nextState.orderLedger.movedUnitIds;
     if(next.combatLab)next.combatLab.movement[command.unitId]={
       steps:command.path.length,battle:battleAfterMovement==='MANDATORY_CLOSE_COMBAT'?'MANDATORY_CLOSE_COMBAT':battleAfterMovement==='POSSIBLE'?'POSSIBLE':'UNAVAILABLE',
