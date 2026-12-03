@@ -2675,3 +2675,38 @@ test('V44 physical elephant rampage: authorized roller, review, retry and determ
  run('RETREAT_SECTION_UNIT_LAB',{path:route.path},'B');
  assert.equal(s.combatLab.plan,null);assert.deepEqual(replay(initial,log),s);
 });
+
+test('V45 rampage leader check preserves accepted primary dice across disputes',()=>{
+ const c=tacticalCardSetup('ORDER_2_LEFT',true,4);
+ Object.assign(c,{enableMoveFireMoveLab:true,enableRallyLab:true,enableSpartacusLab:true,enableCounterAttackLab:true,enableFirstStrikeLab:true,enableRampageOwnershipLab:true,enableAttachedElephantRetreatLab:true,enableRequiredPhysicalRetryLab:true,enablePreserveMarshRetreatRoutesLab:true,enableRestrictCounterLeadershipFallbackLab:true,enableRequireCompleteCombatLab:true,enablePhysicalLeaderCheckLab:true,enableReviseSectionOrdersLab:true,enableReviseSectionMovementLab:true,enableAgreeDiceModeLab:true,enablePhysicalCardDiceLab:true,enablePhysicalRampageDiceLab:true,enablePhysicalRampageLeaderDiceLab:true,victoryTargets:{A:9,B:9}});
+ c.movementUnitTypes.b1='ELEPHANT';
+ c.board.units.push({id:'friendA',side:'A',col:4,row:3},{id:'friendB',side:'B',col:5,row:4});
+ Object.assign(c.movementUnitTypes,{friendA:'HEAVY_INFANTRY',friendB:'HEAVY_INFANTRY'});
+ c.board.leaders=[{id:'friendLeader',side:'A',col:4,row:3}];
+ const initial=init(c);let s=initial;const log=[];
+ const run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),r=apply(s,command);assert.equal(r.accepted,true,type+': '+r.code);log.push(command);s=r.nextState;return r.publicEvent;};
+ assert.equal(s.diceLab.version,45);
+ run('PROPOSE_SECTION_DICE_MODE_LAB',{mode:'PHYSICAL'});run('REVIEW_SECTION_DICE_MODE_LAB',{accept:true},'B');
+ run('PLAY_SECTION_CARD',{cardInstanceId:initial.hands.A[0].instanceId});
+ run('ASSIGN_SECTION_ORDERS',{unitIds:['a1'],leaderIds:[]});
+ run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_RANGED_LAB',{attackerId:'a1',targetId:'b1'});
+ run('DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:['FLAG','SWORDS']});run('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true},'B');
+ const unitId='friendA';
+ run('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId,faces:['HEAVY','HEAVY']},'B');
+ run('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:true},'A');
+ const primary=structuredClone(s.diceLab.rampagePhysical.primaryFaces);
+ assert.deepEqual(primary,['HEAVY','HEAVY']);assert.equal(s.diceLab.rampage.length,0);
+ assert.equal(project(s,'B').diceLab.rampagePhysical.count,2);
+ assert.equal(project(s,'B').diceLab.rampagePhysical.canDeclare,true);
+ assert.equal(apply(s,cmd('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',s.revision,{actor:'B',unitId,faces:['LEADER']})).accepted,false);
+ run('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId,faces:['LEADER','LEADER']},'B');
+ run('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:false},'A');
+ run('RETRY_SECTION_RAMPAGE_PHYSICAL_LAB',{},'B');
+ assert.deepEqual(s.diceLab.rampagePhysical.primaryFaces,primary);
+ run('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId,faces:['FLAG','LEADER']},'B');
+ const event=run('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:true},'A');
+ assert.equal(event.leaderSource,'PHYSICAL');assert.equal(event.leaderEliminated,false);
+ assert.deepEqual(event.results,primary);assert.deepEqual(event.leaderFaces,['FLAG','LEADER']);
+ assert.equal(s.diceLab.rampagePhysical,null);
+ assert.deepEqual(replay(initial,log),s);
+});
