@@ -970,7 +970,7 @@ function renderAncients() {
   rampageChoice.replaceChildren();
   const orderedRampage=!!rampage&&Object.hasOwn(rampage,'selectedTarget');
   const chooseRampage=orderedRampage&&rampage.canChooseTarget&&!stopped;
-  const rollable=(rampage?.remaining??[]).filter(u=>chooseRampage||orderedRampage?chooseRampage||u.unitId===rampage.selectedTarget:(u.rollBy??dice.combatSide??cached.turn)===cached.you);
+  const rollable=(rampage?.remaining??[]).filter(u=>orderedRampage?(chooseRampage||u.unitId===rampage.selectedTarget):(u.rollBy??dice.combatSide??cached.turn)===cached.you);
   el('ancients-choose-rampage-target').hidden=!chooseRampage;
   el('ancients-choose-rampage-target').disabled=!chooseRampage;
   for(const u of rollable){

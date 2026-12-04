@@ -76,6 +76,7 @@ async function withBrowser(run,{owner='alice'}={}) {
           ...(state.labHistoryLimit?{historyLimitReached:true}:{}),
           ...(state.labDice?{diceLab:state.labDice}:{}),
           ...(state.labPublicHistory?{publicHistory:state.labPublicHistory}:{}),
+          ...(state.labPhaseActions?{phaseActions:state.labPhaseActions}:{}),
           ...(state.labScenario?{scenario:state.labScenario}:{}),
           ...(state.labObjectives?{victoryObjectives:state.labObjectives}:{}),
           ...(state.labUnitExit?{scenarioUnitExit:state.labUnitExit}:{}),
@@ -96,6 +97,7 @@ async function withBrowser(run,{owner='alice'}={}) {
             MOVE_SECTION_LEADER_PATH_V1:'LAB_RESOLUTION_PENDING',
             FINISH_SECTION_MOVEMENT_LAB:'LAB_RESOLUTION_PENDING',
             PREPARE_SECTION_RANGED_LAB:'LAB_RESOLUTION_PENDING',
+            CHOOSE_SECTION_RAMPAGE_TARGET_LAB:'LAB_RESOLUTION_PENDING',
             CANCEL_SECTION_RANGED_LAB:'LAB_RESOLUTION_PENDING'};
           if(!Object.hasOwn(phases,command.type)){status=400;response={code:'INVALID_SECTION_LAB_COMMAND'}}
           else{
@@ -111,6 +113,10 @@ async function withBrowser(run,{owner='alice'}={}) {
               attackerId:command.attackerId,targetId:command.targetId,
               movedSteps:0,distance:2,baseDice:2,diceCount:2};
             if(command.type==='CANCEL_SECTION_RANGED_LAB')state.labCombatPlan=null;
+            if(command.type==='CHOOSE_SECTION_RAMPAGE_TARGET_LAB'){
+              state.labDice.rampage.selectedTarget=command.unitId;state.labDice.rampage.canChooseTarget=false;
+              state.labDice.rampage.canRoll=state.labDice.rampage.remaining.find(u=>u.unitId===command.unitId).rollBy==='A';
+            }
             if(command.type==='END_EXPERIMENTAL_TURN'){
               state.labTurn='B';state.labCombatClosed=false;state.labCombatPlan=null;
             }
@@ -683,4 +689,29 @@ test('browser: public Ancients history shows latest actions and clears on logout
  assert.equal(ctx.element('ancients-history').hidden,true);
  assert.equal(ctx.element('ancients-history').open,false);
  assert.equal(ctx.element('ancients-history-items').children.length,0);
+}));
+
+test('browser V52: selecting the next rampage piece and authoritative phase permissions',()=>withBrowser(async ctx=>{
+ await ctx.element('login-form').dispatch('submit');
+ Object.assign(ctx.state,{lobby:'READY',lab:true,labRevision:6,labPhase:'LAB_RESOLUTION_PENDING',labCombatClosed:true,
+  labCombatPlan:{attackerId:'unitA',targetId:'unitB',distance:2,movedSteps:0,baseDice:2,diceCount:2},
+  labPhaseActions:{canEndTurn:false,canFinishMovement:false},
+  labDice:{combatSide:'A',blocker:'RETREAT_PENDING',rampageDiceMode:'PHYSICAL',
+   pending:{review:'ACCEPTED',roll:{source:'PHYSICAL',results:['FLAG','SWORDS']},interpretation:{hits:0,flagsPending:1},loss:{}},
+   rampage:{remaining:[{unitId:'unitB',side:'B',rollBy:'A'},{unitId:'unitA',side:'A',rollBy:'B'}],chooseBy:'A',selectedTarget:null,canChooseTarget:true,canRoll:false}}});
+ await ctx.element('create').dispatch('click');
+ assert.equal(ctx.element('ancients-choose-rampage-target').disabled,false);
+ assert.equal(ctx.element('ancients-rampage-choice').children.length,2);
+ assert.equal(ctx.element('ancients-declare-rampage').disabled,true);
+ assert.equal(ctx.element('ancients-end').disabled,true);
+ assert.equal(ctx.element('ancients-finish-movement').disabled,true);
+ ctx.element('ancients-rampage-choice').value='unitA';
+ await ctx.element('ancients-choose-rampage-target').dispatch('click');
+ const request=ctx.requests.filter(r=>r.path.endsWith('/ancients-lab/commands')).at(-1);
+ assert.equal(JSON.parse(request.body).type,'CHOOSE_SECTION_RAMPAGE_TARGET_LAB');
+ assert.equal(JSON.parse(request.body).unitId,'unitA');
+ assert.equal(ctx.element('ancients-choose-rampage-target').hidden,true);
+ assert.equal(ctx.element('ancients-rampage-choice').children.length,1);
+ assert.equal(ctx.element('ancients-declare-rampage').disabled,true);
+ assert.match(ctx.element('ancients-next-action').textContent,/Esperando al adversario.*unitA/);
 }));

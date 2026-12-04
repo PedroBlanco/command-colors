@@ -3153,7 +3153,8 @@ test('V52 long marsh retreat completes and allows turn end without the old ten-c
 });
 
 test('V52 blocked elephant losses remain simultaneous; rampage order and draw',()=>{
- for(const safety of [false,true]){
+ for(const mode of ['LEGACY_DRAW','DRAW','RAMPAGE_WIN']){
+  const safety=mode!=='LEGACY_DRAW';
   const c=physicalBlockerSetup();Object.assign(c,{enablePhysicalEscapeDiceLab:true,enablePhysicalMarshMoveDiceLab:true,enablePhysicalMarshCombatDiceLab:true,enableResolutionSafetyLab:safety,victoryTargets:{A:1,B:2}});
   c.movementUnitTypes.b1='ELEPHANT';
   c.board.units.push({id:'bBlock',side:'B',col:5,row:3},{id:'aBlock',side:'A',col:4,row:3},{id:'third',side:'A',col:3,row:3});
@@ -3165,7 +3166,24 @@ test('V52 blocked elephant losses remain simultaneous; rampage order and draw',(
   run('PLAY_SECTION_CARD',{cardInstanceId:s.hands.A[0].instanceId});run('ASSIGN_SECTION_ORDERS',{unitIds:['a1'],leaderIds:[]});
   run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_RANGED_LAB',{attackerId:'a1',targetId:'b1'});
   run('DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:['FLAG','SWORDS']});run('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true},'B');
-  for(const item of project(s,'A').diceLab.rampage.remaining){
+  const targets=project(s,'A').diceLab.rampage.remaining;
+  if(mode==='RAMPAGE_WIN'){
+   const target=targets.find(u=>u.unitId==='bBlock');assert.ok(target);assert.equal(target.rollBy,'A');
+   run('CHOOSE_SECTION_RAMPAGE_TARGET_LAB',{unitId:target.unitId});
+   run('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId:target.unitId,faces:['HEAVY','FLAG']});
+   run('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:false},'B');run('RETRY_SECTION_RAMPAGE_PHYSICAL_LAB');
+   assert.equal(s.diceLab.rampageTarget,target.unitId);
+   assert.equal(project(s,'A').diceLab.rampage.canChooseTarget,false);
+   run('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId:target.unitId,faces:['HEAVY','FLAG']});
+   run('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:true},'B');
+   assert.equal(project(s,'A').diceLab.victory.winner,'A');
+   assert.deepEqual(s.diceLab.casualties.map(c=>c.id),['bBlock']);
+   assert.equal(s.diceLab.blocks.aBlock,1);assert.equal(s.diceLab.blocks.third,1);
+   assert.equal(s.diceLab.rampageTarget,null);assert.equal(s.diceLab.rampagePhysical,null);
+   assert.equal(apply(s,cmd('CHOOSE_SECTION_RAMPAGE_TARGET_LAB',s.revision,{unitId:'aBlock'})).code,'MATCH_FINISHED');
+   assert.equal(validate(s),true);assert.deepEqual(replay(initial,log),s);continue;
+  }
+  for(const item of targets){
    if(safety){
     assert.equal(project(s,'A').diceLab.rampage.canChooseTarget,true);
     assert.equal(project(s,'B').diceLab.rampage.canChooseTarget,false);

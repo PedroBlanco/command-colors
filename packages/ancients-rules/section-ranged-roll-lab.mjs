@@ -1088,6 +1088,7 @@ function applyRampagePhysical(state,next,command){
       next.diceLab.rampagePhysical={...p,faces:[...command.faces],review:'AWAITING_OPPONENT'};
       return {accepted:true,event:{kind:'SECTION_RAMPAGE_LEADER_PHYSICAL_DECLARED_LAB',side,unitId:p.unitId,faces:[...command.faces]}};
     }
+    if(d.version>=50&&!d.elephantRetreatPending&&d.rampageTarget!==command.unitId)return deny('RAMPAGE_TARGET_CHOICE_REQUIRED');
     if(p||!rampagePhysicalTarget(state,command.unitId,side))return deny('RAMPAGE_PHYSICAL_NOT_AVAILABLE');
     if(!validRampageFaces(command.faces))return deny('INVALID_RAMPAGE_PHYSICAL_DECLARATION');
     next.diceLab.rampagePhysical={unitId:command.unitId,roller:side,faces:[...command.faces],review:'AWAITING_OPPONENT'};
