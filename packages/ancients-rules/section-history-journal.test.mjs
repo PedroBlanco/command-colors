@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {validPhysicalFaces,physicalReviewPermissions,stepPhysicalReview} from './physical-dice-review.mjs';
 import {OFFICIAL_BOARD_GEOMETRY,officialSectorCells} from '../hex-grid/hex.mjs';
 import {createAncientsScenarioSetup,listAncientsScenarios,createAncientsBaseDeck,BASE_DECK_COUNTS,createAncientsScenarioCatalog,LAB_SCENARIO_GEOMETRY} from './scenario-catalog.mjs';
 import {initializeSectionHistoryLab as init,applySectionHistoryLabCommand as apply,
@@ -3049,4 +3050,28 @@ test('V49 combat marsh risks: retreat, evade, shortfall, elephant stages, moment
   if(mode==='SHORTFALL'){assert.ok(risks.includes('RETREAT_LEADER'));assert.equal(s.diceLab.marshPending.leaderId,'b_leader');}
   if(mode==='MOMENTUM_LOSS'){assert.equal(s.diceLab.blocks.a1,undefined);assert.equal(s.diceLab.marshPending.leaderId,'a_leader');}
  }
+});
+
+test('V50 shared physical review: permissions match transitions and no rejected roll mutates the input',()=>{
+ for(const roller of ['A','B'])for(const side of ['A','B'])for(const review of ['AWAITING_DECLARATION','AWAITING_OPPONENT','DISPUTED']){
+  const declaration=review==='AWAITING_DECLARATION'?null:Object.freeze({review,faces:Object.freeze(['LIGHT'])});
+  const snapshot=structuredClone(declaration);
+  const permissions=physicalReviewPermissions(side,roller,review);
+  for(const [action,can,decision] of [['DECLARE','canDeclare','DECLARED'],['REVIEW','canReview','ACCEPTED'],['RETRY','canRetry','RETRY']]){
+   const result=stepPhysicalReview({side,roller,declaration,count:1,action,faces:['FLAG'],accept:true});
+   assert.equal(result.accepted,permissions[can]);
+   if(result.accepted){assert.equal(result.decision,decision);if(action==='REVIEW')assert.deepEqual(result.faces,['LIGHT']);}
+   assert.deepEqual(declaration,snapshot);
+  }
+  assert.deepEqual(physicalReviewPermissions(side,roller,review,false),{canDeclare:false,canReview:false,canRetry:false});
+ }
+ const declaration={review:'AWAITING_OPPONENT',faces:['LIGHT']};
+ const reject=stepPhysicalReview({side:'B',roller:'A',declaration,count:1,action:'REVIEW',accept:false});
+ assert.deepEqual(reject,{accepted:true,decision:'DISPUTED',declaration:{review:'DISPUTED',faces:['LIGHT']}});
+ assert.equal(stepPhysicalReview({side:'B',roller:'A',declaration,count:1,action:'REVIEW',accept:'yes'}).reason,'REVIEW_NOT_AVAILABLE');
+ assert.equal(stepPhysicalReview({side:'C',roller:'A',declaration,count:1,action:'REVIEW',accept:true}).accepted,false);
+ for(const faces of [[],['UNKNOWN'],new Array(1),['LIGHT','FLAG']])assert.equal(validPhysicalFaces(faces,1),false);
+ assert.equal(validPhysicalFaces([],0),false);
+ assert.equal(validPhysicalFaces(['LEADER'],1),true);
+ assert.equal(stepPhysicalReview({side:'A',roller:'A',declaration:null,count:1,action:'DECLARE',faces:['UNKNOWN']}).reason,'INVALID_DECLARATION');
 });
