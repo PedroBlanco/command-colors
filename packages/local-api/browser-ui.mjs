@@ -580,6 +580,25 @@ function ancientsEscapeRouteLabel(option){
     (option.risks?.length?' · riesgos: '+option.risks.map(r=>ancientsEscapeRiskName(r)+' ('+r.diceCount+(r.diceCount===1?' dado)':' dados)')).join('; '):'');
 }
 
+function renderAncientsHistory(state){
+  const history=state?.status==='LAB_ONLY'?state.publicHistory:null;
+  const panel=el('ancients-history'),list=el('ancients-history-items');
+  panel.hidden=!history;
+  list.replaceChildren();
+  el('ancients-history-summary').textContent=!history?'':history.total===0?'Todavía no hay acciones registradas.':
+    'Últimas '+history.items.length+' de '+history.total+' acciones públicas · revisiones '+history.firstSequence+'–'+history.total+'.';
+  if(!history){panel.open=false;return;}
+  for(const entry of [...history.items].reverse()){
+    const item=document.createElement('li'),heading=document.createElement('strong');
+    const faction=state.scenario?.factions?.[entry.side]??entry.side;
+    heading.textContent='#'+entry.sequence+(faction?' · '+faction:'')+' · '+entry.title;
+    item.appendChild(heading);
+    const lines=[...(entry.cardDefinitionId?['Carta: '+ancientsCardName(entry.cardDefinitionId)]:[]),
+      ...(entry.effectiveCardDefinitionId?['Efecto: '+ancientsCardName(entry.effectiveCardDefinitionId)]:[]),...entry.details];
+    if(lines.length){const body=document.createElement('p');body.textContent=lines.join(' · ');item.appendChild(body);}
+    list.appendChild(item);
+  }
+}
 function renderAncients() {
   const lab=cached?.status==='LAB_ONLY';
   const ready=lobbyStatus==='READY'&&Boolean(cached?.matchId);
@@ -596,6 +615,7 @@ function renderAncients() {
   el('ancients-refresh').disabled=!ready;
   el('ancients-controls').hidden=!lab;
   renderAncientsFinal(lab?cached:{});
+  renderAncientsHistory(lab?cached:null);
   if(!lab){
     ancientsDraft=null;ancientsDraftScope=null;ancientsRetry=null;
     el('ancients-ranged-choice').replaceChildren();

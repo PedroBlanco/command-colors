@@ -17,6 +17,7 @@ import {precheckStagedAncientsMovement,
   precheckStagedAncientsMovementSequence} from './staged-movement-preflight.mjs';
 
 import {ANCIENTS_LAB_COMMAND_FIELDS as TYPES} from './section-command-fields.mjs';
+import {projectPublicSectionHistory} from './public-section-history.mjs';
 
 const KEY=/^[A-Za-z0-9_-]{8,80}$/;
 // Bounded per-connection LRU of verified match prefixes. Reusing an entry
@@ -118,14 +119,16 @@ export function createSqliteAncientsSectionBridge({db,matchId,getRow,atomic}={})
       commands:JSON.stringify(journal.commands),events:JSON.stringify(storedEvents),
       keys:JSON.stringify(storedKeys),snapshot:JSON.stringify(snapshot)};
     rememberVerifiedPrefix(db,entry);
-    return {persisted,journal,snapshot};
+    return {persisted,journal,snapshot,storedEvents};
   }
-  function projectVerifiedView(row,actor,snapshot){
+  function projectVerifiedView(row,actor,snapshot,storedEvents){
     return Object.freeze({matchId,rowRevision:row.game_revision,
-      status:'LAB_ONLY',...projectSectionHistoryLab(snapshot,actor)});
+      status:'LAB_ONLY',...projectSectionHistoryLab(snapshot,actor),
+      publicHistory:projectPublicSectionHistory(storedEvents)});
   }
   function safeView(row,actor){
-    return projectVerifiedView(row,actor,verify(row).snapshot);
+    const {snapshot,storedEvents}=verify(row);
+    return projectVerifiedView(row,actor,snapshot,storedEvents);
   }
   /** Explicit TEST-ONLY server setup. Never accept browser-supplied setup. */
   function initialize(actor,setup,authorizeInTransaction=()=>true){
@@ -174,13 +177,13 @@ export function createSqliteAncientsSectionBridge({db,matchId,getRow,atomic}={})
       // write transaction that records revision, events and command.
       const authorization=authorizeInTransaction();
       if(authorization!==true)return authorization;
-      const row=resultRow(),{persisted,journal,snapshot}=verify(row);
+      const row=resultRow(),{persisted,journal,snapshot,storedEvents}=verify(row);
       const command={type:request.type,actor:request.actor,expectedRevision:request.expectedRevision};
       for(const field of fields)command[field]=structuredClone(request[field]);
       const signature=signSectionJournalCommand(command,request.idempotencyKey);
       const previous=getKey.get(row.id,request.actor,request.idempotencyKey);
       if(previous)return matchesSectionJournalRetry(previous.signature,command,request.idempotencyKey)
-        ? Object.freeze({status:200,code:'ALREADY_APPLIED',revision:previous.committed_revision,view:projectVerifiedView(row,request.actor,snapshot)})
+        ? Object.freeze({status:200,code:'ALREADY_APPLIED',revision:previous.committed_revision,view:projectVerifiedView(row,request.actor,snapshot,storedEvents)})
         : denied(409,'IDEMPOTENCY_KEY_REUSED');
       if(row.game_revision!==request.expectedRevision)return denied(409,'STALE_REVISION');
       const result=applySectionHistoryLabCommand(snapshot,command);

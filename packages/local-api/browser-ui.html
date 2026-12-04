@@ -83,6 +83,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f1;border-radius
 .unit-label{fill:white;font-weight:700;font-size:13px}
 .unit-block-label{fill:#1d3531;stroke:#fff;stroke-width:1.2px;paint-order:stroke;font-weight:900;font-size:12px}
 .unit-activity-label{fill:#253f36;stroke:#fff;stroke-width:2px;paint-order:stroke;font-weight:900;font-size:10px}
+#ancients-history{margin-top:12px;border:1px solid #cbd8d3;border-radius:8px;padding:10px}
+#ancients-history-summary{font-size:.9rem;color:#405951;margin:4px 0}
+#ancients-history-items{list-style:none;padding:0;margin:6px 0;max-height:28rem;overflow:auto}
+#ancients-history-items li{border-top:1px solid #cbd8d3;padding:8px 0;overflow-wrap:anywhere}
+#ancients-history-items p{font-size:.9rem;margin:3px 0;line-height:1.45}
 #ancients-activity-summary,#ancients-activity-legend{font-size:.88rem;margin:6px 0;color:#405951}
 #ancients-dice-results{margin:10px 0;padding:10px;border:1px solid #cbd8d3;border-radius:8px;background:#f7faf8}
 .ancients-dice-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
@@ -203,6 +208,9 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 <svg id="ancients-board" role="group" aria-label="Tablero experimental de Ancients" viewBox="0 0 510 430"></svg>
 </div>
 <p id="ancients-activity-summary" role="status" aria-live="polite"></p>
+<details id="ancients-history" hidden><summary>Historial de partida</summary>
+<p id="ancients-history-summary"></p><ol id="ancients-history-items" aria-label="Acciones públicas, de la más reciente a la más antigua"></ol>
+</details>
 <p id="ancients-activity-legend" hidden><strong>O</strong> orden recibida · <strong>M</strong> movimiento registrado en la fase · <strong>C</strong> combate consumido · <strong>C2</strong> doble disparo completado. Las marcas se combinan; el contorno señala las acciones candidatas, no una autorización.</p>
 <p id="ancients-route-status" role="status" aria-live="polite">Selecciona una unidad ordenada.</p>
 <p id="ancients-combat-board-hint" role="status" aria-live="polite"></p>
