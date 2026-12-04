@@ -91,6 +91,9 @@ function summarize(e,corrected){
   const requested=e.plannedPath??e.retreat?.path??e.unitEvasion?.path??e.leaderEvasion?.path??e.path;
   const checks=Array.isArray(e.marshChecks)?e.marshChecks:[];
   let effective=e.path??e.retreat?.path??e.unitEvasion?.path??e.leaderEvasion?.path;
+  const escape=e.leaderEvasion?.escape??e.escape;
+  const escapeStop=escape?.rolls?.find(c=>c.eliminated===true);
+  if(escapeStop&&number(escapeStop.step)&&Array.isArray(effective))effective=effective.slice(0,escapeStop.step);
   const stop=checks.find(c=>c.unitEliminated||c.leaderEliminated&&!c.unitId);
   if(stop&&Array.isArray(effective)){
     const index=effective.findIndex(c=>equalCell(c,stop.cell));
@@ -103,14 +106,16 @@ function summarize(e,corrected){
     else if(e.unitEvasion&&!e.unitEvasion.applied&&!stop)add('Ruta de evasión prevista',full);
     else add('Ruta registrada',actual||'sin desplazamiento');
   }
-  if(e.to&&!staged)add('Destino registrado',cell(e.to));
-  if(e.risk){add('Comprobación en',cell(e.risk.cell));addCount('Dados requeridos',e.risk.count);}
+  if(e.to&&!staged)add(stop?'Último hexágono alcanzado':'Destino registrado',cell(stop?.cell??e.to));
+  if(e.risk){add('Comprobación en',cell(e.risk.cell));addCount('Paso de evasión',e.risk.step);addCount('Dados requeridos',e.risk.count??e.risk.diceCount);}
+  if(e.withdrawn===true)lines.push('Propuesta retirada por su autor.');
   addId('Líder transportado',e.leaderCarried);addId('Se une a',e.joinedUnit);
   const review=Object.hasOwn(reviews,e.review)?reviews[e.review]:null;
   if(review)add('Revisión',review);
   else if(typeof e.accepted==='boolean')add('Decisión',e.accepted?'aceptada':'rechazada');
   if(e.marshReview?.accepted===true||e.escapeReview?.accepted===true)lines.push('Última comprobación física aceptada.');
-  if(e.roll?.source==='PHYSICAL'||e.roll?.source==='DIGITAL')add('Modalidad',e.roll.source==='PHYSICAL'?'física':'digital');
+  const source=e.roll?.source??e.source??escape?.source;
+  if(source==='PHYSICAL'||source==='DIGITAL')add('Modalidad',source==='PHYSICAL'?'física':'digital');
   else if(e.mode==='PHYSICAL'||e.mode==='DIGITAL')add('Modalidad',e.mode==='PHYSICAL'?'física':'digital');
   addDice('Dados',e.roll?.results??e.faces??e.results);
   addDice('Repeticiones',e.roll?.rerolls??e.rerolls);
@@ -126,6 +131,11 @@ function summarize(e,corrected){
   }else if(e.outcome==='ARCHIVED_WITHOUT_EFFECTS')lines.push('Sin efectos aplicados al tablero.');
   if(kind==='SECTION_ELEPHANT_RAMPAGE_ROLL_LAB')addCount('Pérdidas previstas por estampida',e.blocksLost);
   addCount('Pasos de retirada incumplidos',e.retreat?.missing??e.missing);
+  const blocking=e.retreat?.blockingLosses??e.blockingLosses;
+  if(Array.isArray(blocking))for(const loss of blocking.slice(0,117)){
+    const who=ids(loss.unitId??loss.leaderId);
+    if(who&&number(loss.blocksLost))add(staged?'Pérdidas previstas por bloqueo':'Pérdidas por bloqueo registradas',who+' · '+loss.blocksLost);
+  }
   for(const c of checks.slice(0,117)){
     const at=cell(c.cell),who=ids(c.unitId??c.leaderId),face=dice([c.face]);
     if(!at||!who||!face)continue;
@@ -138,17 +148,19 @@ function summarize(e,corrected){
     if(ids(c.leaderId))add('Líder en retirada bloqueada',c.leaderId+' · '+(dice(c.faces)||'comprobación reutilizada')+(c.leaderEliminated?' · eliminado':''));
   }
   if(e.retreatLeaderCheck){addId('Líder en retirada',e.retreatLeaderCheck.leaderId);addDice('Comprobación por retirada incompleta',e.retreatLeaderCheck.faces);}
-  const escape=e.leaderEvasion?.escape??e.escape;
   if(escape){
-    for(const c of (Array.isArray(escape.rolls)?escape.rolls:[]).slice(0,117))addDice('Riesgo de evasión',c.results);
+    for(const c of (Array.isArray(escape.rolls)?escape.rolls:[]).slice(0,117))addDice('Riesgo de evasión'+(number(c.step)?' (paso '+c.step+')':''),c.results);
     if(escape.eliminated)lines.push('Líder eliminado durante la evasión.');
     else if(e.exit||e.leaderEvasion?.exit)lines.push('Líder salió del tablero.');
   }
   if(Array.isArray(e.objectivesCaptured))for(const id of e.objectivesCaptured.slice(0,117))addId('Objetivo conquistado',id);
-  if(e.banners&&number(e.banners.A)&&number(e.banners.B))add('Medallas','A '+e.banners.A+' · B '+e.banners.B);
+  const banners=e.victory?.banners??e.banners;
+  if(banners&&number(banners.A)&&number(banners.B))add('Medallas','A '+banners.A+' · B '+banners.B);
+  if(kind==='SCENARIO_UNIT_EXITED')addCount('Medallas por salida',e.banners);
+  if(kind==='SECTION_ELEPHANT_RAMPAGE_ROLL_LAB'&&['A','B'].includes(e.side))add('Bando afectado',e.side);
   if(e.victory?.winner==='A'||e.victory?.winner==='B')add('Victoria','bando '+e.victory.winner);
   if(e.drewCard===true)lines.push('Carta robada (identidad privada).');
-  return {sequence:e.sequence,side:['A','B'].includes(e.side)?e.side:null,title,
+  return {sequence:e.sequence,side:kind==='SECTION_ELEPHANT_RAMPAGE_ROLL_LAB'?(['A','B'].includes(e.roller)?e.roller:null):['A','B'].includes(e.side)?e.side:null,title,
     ...(ids(e.definitionId)&&kind==='SECTION_CARD_PLAYED_LAB'?{card:e.definitionId}:{}),
     ...(ids(e.effectiveDefinitionId)&&kind==='SECTION_CARD_PLAYED_LAB'?{effectiveCard:e.effectiveDefinitionId}:{}),
     details:lines.slice(0,300)};
