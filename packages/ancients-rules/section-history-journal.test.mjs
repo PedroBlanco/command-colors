@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {applyScenarioHandGrowth,validScenarioRules} from './scenario-special-rules.mjs';
 import {validScenarioObjectives,projectScenarioObjectives,scenarioObjectiveBanners,claimScenarioObjectives} from './scenario-objectives.mjs';
 import {projectPublicSectionHistory,SECTION_PUBLIC_HISTORY_LIMIT} from './public-section-history.mjs';
 import {validPhysicalFaces,physicalReviewPermissions,stepPhysicalReview} from './physical-dice-review.mjs';
@@ -2209,6 +2210,44 @@ test('relative majority objective: ties, thresholds, temporary scoring and publi
  const initial=init({...cfg,randomIndex:n=>n-1});
  assert.deepEqual(replay(initial,[]),initial);
  assert.deepEqual(project(initial,'A').victoryObjectives.map(o=>o.mode),['MAJORITY_OCCUPY','MAJORITY_OCCUPY']);
+});
+
+test('start-turn majority capture and total-banner hand reward are opt-in and irreversible',()=>{
+ const cells=[{col:2,row:4},{col:3,row:4},{col:4,row:4}];
+ const rule={id:'majority_start',side:'A',mode:'START_TURN_MAJORITY_CAPTURE',cells,minUnits:1,banners:2};
+ const growth={id:'reward_total',side:'A',trigger:'VICTORY_BANNERS',threshold:2,cards:1};
+ const state={revision:3,turn:'B',board:{units:[{id:'a',side:'A',...cells[0]},{id:'b',side:'B',...cells[1]}]},
+  footLab:{unitTypes:{}},diceLab:{version:50,casualties:[],victoryTargets:{A:5,B:5}},victoryObjectives:{rules:[rule],claimed:[]},
+  scenarioRules:{sacredBand:[],handGrowth:[growth,{...growth,id:'reward_casualty',trigger:'CASUALTY_BANNERS'}],turns:{A:0,B:0},granted:[]}};
+ assert.equal(validScenarioObjectives(state.victoryObjectives,[],LAB_SCENARIO_GEOMETRY),true);
+ assert.equal(validScenarioRules(state.scenarioRules,state),true);
+ const {victoryTargets,...withoutTargets}=state.diceLab;
+ assert.equal(validScenarioRules(state.scenarioRules,{...state,diceLab:withoutTargets}),false);
+ let draws=0;const award=score=>applyScenarioHandGrowth(state,null,side=>{assert.equal(side,'A');draws++;return true;},score);
+ assert.deepEqual(award(undefined),[]);
+ assert.deepEqual(claimScenarioObjectives(state,true),[]);
+ state.turn='A';assert.deepEqual(claimScenarioObjectives(state,true),[]);
+ state.board.units.push({id:'a2',side:'A',...cells[2]});
+ assert.deepEqual(claimScenarioObjectives(state,false),[]);
+ assert.deepEqual(scenarioObjectiveBanners(state),{A:0,B:0});
+ assert.deepEqual(award({A:0,B:0}),[]);
+ state.turn='B';assert.deepEqual(claimScenarioObjectives(state,true),[]);
+ state.turn='A';assert.deepEqual(claimScenarioObjectives(state,true),['majority_start']);
+ assert.deepEqual(award(scenarioObjectiveBanners(state)),[{id:'reward_total',side:'A',cards:1}]);
+ assert.equal(draws,1);
+ state.board.units=[];
+ assert.deepEqual(scenarioObjectiveBanners(state),{A:2,B:0});
+ assert.equal(projectScenarioObjectives(state)[0].active,true);
+ assert.equal(projectScenarioObjectives(state)[0].claimed,true);
+ assert.deepEqual(claimScenarioObjectives(state,true),[]);
+ assert.deepEqual(award({A:2,B:0}),[]);
+ assert.equal(draws,1);
+ assert.deepEqual(state.scenarioRules.granted,['reward_total']);
+ const cfg=createAncientsScenarioSetup('crossroads-v1');
+ cfg.scenarioObjectives=[rule];cfg.scenarioRules={sacredBand:[],handGrowth:[growth]};
+ const initial=init({...cfg,randomIndex:n=>n-1});
+ assert.deepEqual(replay(initial,[]),initial);
+ assert.equal(project(initial,'A').scenarioHandGrowth[0].trigger,'VICTORY_BANNERS');
 });
 
 test('external scenario import: schema, provenance, authority, isolation and replay',()=>{

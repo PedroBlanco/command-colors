@@ -1546,14 +1546,15 @@ function reduceSectionHistoryLabCore(state,command,physicalDraw,previewOnly){
   if(previewOnly)return {marshComplete:true};
   next.revision=state.revision+1;
   publicEvent=settleSectionVictory(next,publicEvent,command.type==='END_EXPERIMENTAL_TURN');
-  if(next.scenarioRules&&!sectionVictory(next)?.winner){
+  const scenarioVictory=next.scenarioRules?sectionVictory(next):null;
+  if(next.scenarioRules&&!scenarioVictory?.winner){
     const growth=applyScenarioHandGrowth(next,command.type==='END_EXPERIMENTAL_TURN'?side:null,beneficiary=>{
       recycleSectionDeck(next,next.revision);
       if(!next.drawPile.length)return false;
       next.hands[beneficiary].push(next.drawPile.pop());
       recycleSectionDeck(next,next.revision);
       return true;
-    });
+    },scenarioVictory?.banners);
     if(growth.length)publicEvent={...publicEvent,scenarioHandGrowth:growth};
   }
   // A defensive strike spends no ordered battle unless it stops the original attack.

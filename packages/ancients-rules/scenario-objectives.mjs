@@ -14,8 +14,10 @@ const key=c=>c.col+','+c.row;
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const idOK=x=>typeof x==='string'&&/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(x);
 const cellOK=(c,board)=>record(c)&&Object.keys(c).length===2&&Number.isSafeInteger(c.col)&&Number.isSafeInteger(c.row)&&board.inBounds(c);
-const modes=['CAPTURE','OCCUPY','START_TURN_CAPTURE','MAJORITY_OCCUPY'];
+const modes=['CAPTURE','OCCUPY','START_TURN_CAPTURE','MAJORITY_OCCUPY','START_TURN_MAJORITY_CAPTURE'];
 const temporary=o=>o.mode==='OCCUPY'||o.mode==='MAJORITY_OCCUPY';
+const startOnly=o=>o.mode==='START_TURN_CAPTURE'||o.mode==='START_TURN_MAJORITY_CAPTURE';
+const majority=o=>o.mode==='MAJORITY_OCCUPY'||o.mode==='START_TURN_MAJORITY_CAPTURE';
 export function validScenarioObjectives(value,terrain,geometryId){
   const board=getBoardGeometry(geometryId);
   if(!record(value)||Object.keys(value).length!==2||!Array.isArray(value.rules)||value.rules.length<1||value.rules.length>board.cellCount||
@@ -36,7 +38,7 @@ function occupied(state,o,side=o.side){
 }
 function opponentOccupied(state,o){return occupied(state,o,o.side==='A'?'B':'A');}
 function activeOccupancy(state,o,count=occupied(state,o)){
-  return count>=o.minUnits&&(o.mode!=='MAJORITY_OCCUPY'||count>opponentOccupied(state,o));
+  return count>=o.minUnits&&(!majority(o)||count>opponentOccupied(state,o));
 }
 export function projectScenarioObjectives(state){
   const config=state.victoryObjectives;
@@ -44,16 +46,16 @@ export function projectScenarioObjectives(state){
   return config.rules.map(o=>{
     const count=occupied(state,o),claimed=config.claimed.includes(o.id);
     return {...structuredClone(o),occupied:count,claimed,
-      ...(o.mode==='MAJORITY_OCCUPY'?{opponentOccupied:opponentOccupied(state,o)}:{}),
+      ...(majority(o)?{opponentOccupied:opponentOccupied(state,o)}:{}),
       // Immediate captures count on hypothetical winning combat prefixes too.
-      active:claimed||(o.mode!=='START_TURN_CAPTURE'&&activeOccupancy(state,o,count))};
+      active:claimed||(!startOnly(o)&&activeOccupancy(state,o,count))};
   });
 }
 export function scenarioObjectiveBanners(state){
   const banners={A:0,B:0};
   const config=state.victoryObjectives;
   if(config)for(const o of config.rules){
-    if(config.claimed.includes(o.id)||(o.mode!=='START_TURN_CAPTURE'&&activeOccupancy(state,o)))banners[o.side]+=o.banners;
+    if(config.claimed.includes(o.id)||(!startOnly(o)&&activeOccupancy(state,o)))banners[o.side]+=o.banners;
   }
   return banners;
 }
@@ -62,8 +64,8 @@ export function claimScenarioObjectives(state,startTurn=false){
   const captured=[];
   for(const o of state.victoryObjectives.rules){
     if(temporary(o)||state.victoryObjectives.claimed.includes(o.id))continue;
-    if(o.mode==='START_TURN_CAPTURE'&&(!startTurn||state.turn!==o.side))continue;
-    if(occupied(state,o)<o.minUnits)continue;
+    if(startOnly(o)&&(!startTurn||state.turn!==o.side))continue;
+    if(!activeOccupancy(state,o))continue;
     state.victoryObjectives.claimed.push(o.id);captured.push(o.id);
   }
   return captured;
