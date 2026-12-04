@@ -3,10 +3,11 @@
 // No state mutation, random source, board access or public event construction.
 import {ANCIENTS_BATTLE_DIE_FACES} from './battle-dice.mjs';
 
-export const validPhysicalFaces=(faces,count)=>Array.isArray(faces)&&faces.length===count&&
+export const validPhysicalFaces=(faces,count)=>Number.isSafeInteger(count)&&count>0&&Array.isArray(faces)&&faces.length===count&&
   [...faces].every(f=>ANCIENTS_BATTLE_DIE_FACES.includes(f));
 
 export function physicalReviewPermissions(side,roller,review='AWAITING_DECLARATION',active=true){
+  active=active&&['A','B'].includes(side)&&['A','B'].includes(roller);
   return {
     canDeclare:active&&side===roller&&review==='AWAITING_DECLARATION',
     canReview:active&&side!==roller&&review==='AWAITING_OPPONENT',
