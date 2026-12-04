@@ -74,6 +74,7 @@ async function withBrowser(run,{owner='alice'}={}) {
           unitsLockedByLeader:[],terrain:[],
           ...(state.labPhase==='ASSIGN_ORDERS'&&state.labTurn==='A'?{selectionCard:{family:'ORDINARY_SECTION',section:'LEFT',maximumOrders:2,unitIds:['unitA'],leaderIds:['leaderA']}}:{}),
           ...(state.labHistoryLimit?{historyLimitReached:true}:{}),
+          ...(state.labPublicHistory?{publicHistory:state.labPublicHistory}:{}),
           ...(state.labDice?{diceLab:state.labDice}:{}),
           ...(state.labScenario?{scenario:state.labScenario}:{}),
           ...(state.labObjectives?{victoryObjectives:state.labObjectives}:{}),
@@ -658,4 +659,25 @@ test('browser: history limit and victory block commands, but keep the match read
  assert.equal(ctx.element('ancients-card-hint').textContent,'');
  assert.equal(ctx.element('ancients-board-viewport').className,'ancients-board-detail');
  assert.equal(ctx.element('ancients-board-viewport').scrollLeft,0);
+}));
+
+test('browser: public history is readable, updated and cleared on logout',()=>withBrowser(async ctx=>{
+ await ctx.element('login-form').dispatch('submit');
+ await ctx.element('create').dispatch('click');
+ ctx.state.lobby='READY';
+ await ctx.element('refresh').dispatch('click');
+ ctx.state.labPublicHistory={total:0,limit:80,entries:[]};
+ await ctx.element('ancients-start').dispatch('click');
+ assert.equal(ctx.element('ancients-history').hidden,false);
+ assert.match(ctx.element('ancients-history-count').textContent,/Todavía no hay/);
+ ctx.state.labRevision=82;
+ ctx.state.labPublicHistory={total:82,limit:80,entries:[{sequence:82,side:'B',title:'Retirada resuelta',details:['Unidad eliminada.']},{sequence:81,side:'A',title:'Carta jugada',card:'ORDER_2_LEFT',details:[]}]};
+ ctx.element('ancients-history').open=true;
+ await ctx.element('ancients-refresh').dispatch('click');
+ assert.match(ctx.element('ancients-history-count').textContent,/Últimas 2 de 82/);
+ assert.match(ctx.element('ancients-history-list').children[0].textContent,/#82.*Bando B.*Retirada resuelta\nUnidad eliminada/);
+ assert.equal(ctx.element('ancients-history').open,true);
+ await ctx.element('logout').dispatch('click');
+ assert.equal(ctx.element('ancients-history').hidden,true);
+ assert.equal(ctx.element('ancients-history-list').children.length,0);
 }));

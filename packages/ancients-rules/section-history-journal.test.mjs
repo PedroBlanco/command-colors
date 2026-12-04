@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {projectPublicSectionHistory,PUBLIC_SECTION_HISTORY_LIMIT} from './public-section-history.mjs';
 import {validPhysicalFaces,physicalReviewPermissions,stepPhysicalReview} from './physical-dice-review.mjs';
 import {OFFICIAL_BOARD_GEOMETRY,officialSectorCells} from '../hex-grid/hex.mjs';
 import {createAncientsScenarioSetup,listAncientsScenarios,createAncientsBaseDeck,BASE_DECK_COUNTS,createAncientsScenarioCatalog,LAB_SCENARIO_GEOMETRY} from './scenario-catalog.mjs';
@@ -3074,4 +3075,34 @@ test('V50 shared physical review: permissions match transitions and no rejected 
  assert.equal(validPhysicalFaces([],0),false);
  assert.equal(validPhysicalFaces(['LEADER'],1),true);
  assert.equal(stepPhysicalReview({side:'A',roller:'A',declaration:null,count:1,action:'DECLARE',faces:['UNKNOWN']}).reason,'INVALID_DECLARATION');
+});
+
+test('V51 public history: bounded tail, corrections, interrupted routes, public dice and no private fields',()=>{
+ const row=(sequence,kind,fields={})=>({sequence,visibility:'public',payload:JSON.stringify({sequence,kind,side:'A',...fields})});
+ const path=[{col:2,row:4},{col:3,row:4},{col:4,row:4}];
+ const rows=Array.from({length:80},(_,i)=>row(i+1,'LAB_TURN_ENDED_WITHOUT_COMBAT',{drewCard:true,cardInstanceId:'PRIVATE_DRAW'}));
+ rows.push(row(81,'SECTION_CARD_PLAYED_LAB',{definitionId:'ORDER_2_LEFT',cardInstanceId:'PRIVATE_CARD',hands:{B:['PRIVATE_HAND']}}),
+  row(82,'SECTION_FOOT_PATH_APPLIED_LAB',{unitId:'a1',path:[path[0]],to:path[0]}),
+  row(83,'SECTION_MOVEMENT_REOPENED_LAB',{revisedRevision:82}),
+  row(84,'SECTION_MARSH_MOVE_STAGED_LAB',{unitId:'a1',path,risk:{cell:path[1],count:1}}),
+  row(85,'SECTION_MARSH_PHYSICAL_DECLARED_LAB',{faces:['LIGHT'],risk:{cell:path[1],count:1}}),
+  row(86,'SECTION_MARSH_PHYSICAL_REVIEWED_LAB',{review:'DISPUTED',faces:['LIGHT']}),
+  row(87,'SECTION_RETREAT_APPLIED_LAB',{targetId:'a1',outcome:'DIRECT_HITS_APPLIED',blocksApplied:1,blocksRemaining:0,unitEliminated:true,
+    retreat:{path,missing:0},marshChecks:[{unitId:'a1',cell:path[1],face:'LIGHT',source:'PHYSICAL',blocksLost:1,unitEliminated:true}],
+    leaderEvasion:{path,escape:{source:'PHYSICAL',eliminated:true,rolls:[{step:1,results:['LEADER'],eliminated:true}]}},victory:{winner:'B',banners:{A:0,B:3}}}));
+ const before=JSON.stringify(rows),history=projectPublicSectionHistory(rows);
+ assert.equal(history.total,87);assert.equal(history.limit,PUBLIC_SECTION_HISTORY_LIMIT);assert.equal(history.entries.length,80);
+ assert.equal(history.entries[0].sequence,87);assert.equal(history.entries.at(-1).sequence,8);
+ assert.deepEqual(history.entries[0].details.filter(x=>x.startsWith('Retirada ')),['Retirada prevista: (3,5) → (4,5) → (5,5)','Retirada hasta la baja: (3,5) → (4,5)']);
+ assert.ok(history.entries[0].details.includes('Evasión de líder hasta la baja: (3,5)'));
+ assert.ok(history.entries[0].details.includes('Medallas: A 0 · B 3'));
+ assert.ok(history.entries[0].details.includes('Victoria: bando B'));
+ assert.ok(history.entries[1].details.includes('Revisión: rechazada'));
+ assert.ok(history.entries[2].details.includes('Dados: ligera'));
+ assert.ok(history.entries[3].details.some(x=>x.includes('pendiente de resolución')));
+ assert.ok(history.entries[5].details.some(x=>x.includes('ya no está vigente')));
+ assert.equal(history.entries[6].card,'ORDER_2_LEFT');
+ assert.equal(JSON.stringify(history).includes('PRIVATE_'),false);
+ assert.equal(JSON.stringify(rows),before);
+ assert.deepEqual(projectPublicSectionHistory([]),{total:0,limit:80,entries:[]});
 });
