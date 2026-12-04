@@ -675,8 +675,8 @@ function renderAncients() {
       :'solo hexágonos despejados')+'.';
   if(cached.diceLab?.marshLast?.length)el('ancients-terrain-info').textContent+=' Última comprobación de marisma: '+cached.diceLab.marshLast.map(c=>(c.unitId??c.leaderId)+' ('+(c.cell.col+1)+','+(c.cell.row+1)+'): '+c.face+(c.blocksLost?' · un bloque perdido':'')+(c.unitEliminated?' · unidad eliminada':'')+(c.leaderFaces?.length?' · líder: '+c.leaderFaces.join(', '):'')+(c.leaderEliminated?' · líder eliminado':'')).join('; ')+'.';
   const objectives=cached.victoryObjectives??[];
-  const modes={OCCUPY:'ocupación temporal',CAPTURE:'captura permanente',START_TURN_CAPTURE:'captura al inicio del turno'};
-  el('ancients-objectives').textContent=objectives.length?'Objetivos: '+objectives.map(o=>`${o.side}: ${o.cells.map(c=>`(${c.col+1},${c.row+1})`).join(', ')} · ${o.banners} med. · ${modes[o.mode]} · ${o.claimed?'conquistado':o.active?'activo':`${o.occupied}/${o.minUnits} unidades`}`).join('; '):'';
+  const modes={OCCUPY:'ocupación temporal',CAPTURE:'captura permanente',START_TURN_CAPTURE:'captura al inicio del turno',MAJORITY_OCCUPY:'mayoría relativa temporal'};
+  el('ancients-objectives').textContent=objectives.length?'Objetivos: '+objectives.map(o=>`${o.side}: ${o.cells.map(c=>`(${c.col+1},${c.row+1})`).join(', ')} · ${o.banners} med. · ${modes[o.mode]} · ${o.claimed?'conquistado':o.active?'activo':`${o.occupied}/${o.minUnits} unidades`}${o.mode==='MAJORITY_OCCUPY'?` · ${o.occupied} propias frente a ${o.opponentOccupied} rivales (mín. ${o.minUnits})`:''}`).join('; '):'';
   const selection=cached.selectionCard;
   const clash=(cached.effectiveCardInPlay??cached.cardInPlay)==='CLASH_OF_SHIELDS',darken=!!cached.diceLab?.darken,noMove=clash||darken;
   if(cached.cardInPlay)el('ancients-status').textContent+=' · '+ancientsCardName(cached.cardInPlay);

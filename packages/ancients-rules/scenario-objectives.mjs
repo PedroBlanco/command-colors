@@ -3,6 +3,8 @@
  * beneficiary, a group of hexes and a minimum number of friendly units.
  * Leaders alone do not count. CAPTURE is permanent; OCCUPY is temporary;
  * START_TURN_CAPTURE is permanent, checked when the beneficiary begins a turn.
+ * MAJORITY_OCCUPY is temporary: minimum friendly occupancy and strictly more
+ * friendly units than opposing units in the same objective cells.
  * No removal of terrain or scenario-specific card effects is implied.
  */
 import {getBoardGeometry} from '../hex-grid/hex.mjs';
@@ -12,7 +14,8 @@ const key=c=>c.col+','+c.row;
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const idOK=x=>typeof x==='string'&&/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(x);
 const cellOK=(c,board)=>record(c)&&Object.keys(c).length===2&&Number.isSafeInteger(c.col)&&Number.isSafeInteger(c.row)&&board.inBounds(c);
-const modes=['CAPTURE','OCCUPY','START_TURN_CAPTURE'];
+const modes=['CAPTURE','OCCUPY','START_TURN_CAPTURE','MAJORITY_OCCUPY'];
+const temporary=o=>o.mode==='OCCUPY'||o.mode==='MAJORITY_OCCUPY';
 export function validScenarioObjectives(value,terrain,geometryId){
   const board=getBoardGeometry(geometryId);
   if(!record(value)||Object.keys(value).length!==2||!Array.isArray(value.rules)||value.rules.length<1||value.rules.length>board.cellCount||
@@ -25,11 +28,15 @@ export function validScenarioObjectives(value,terrain,geometryId){
        new Set(o.cells.map(key)).size!==o.cells.length||!Number.isSafeInteger(o.minUnits)||o.minUnits<1||o.minUnits>o.cells.length)return false;
     ids.add(o.id);
   }
-  return value.claimed.every(id=>value.rules.some(o=>o.id===id&&o.mode!=='OCCUPY'));
+  return value.claimed.every(id=>value.rules.some(o=>o.id===id&&!temporary(o)));
 }
-function occupied(state,o){
+function occupied(state,o,side=o.side){
   const cells=new Set(o.cells.map(key));
-  return state.board.units.filter(u=>u.side===o.side&&cells.has(key(u))).length;
+  return state.board.units.filter(u=>u.side===side&&cells.has(key(u))).length;
+}
+function opponentOccupied(state,o){return occupied(state,o,o.side==='A'?'B':'A');}
+function activeOccupancy(state,o,count=occupied(state,o)){
+  return count>=o.minUnits&&(o.mode!=='MAJORITY_OCCUPY'||count>opponentOccupied(state,o));
 }
 export function projectScenarioObjectives(state){
   const config=state.victoryObjectives;
@@ -37,15 +44,16 @@ export function projectScenarioObjectives(state){
   return config.rules.map(o=>{
     const count=occupied(state,o),claimed=config.claimed.includes(o.id);
     return {...structuredClone(o),occupied:count,claimed,
+      ...(o.mode==='MAJORITY_OCCUPY'?{opponentOccupied:opponentOccupied(state,o)}:{}),
       // Immediate captures count on hypothetical winning combat prefixes too.
-      active:claimed||(o.mode!=='START_TURN_CAPTURE'&&count>=o.minUnits)};
+      active:claimed||(o.mode!=='START_TURN_CAPTURE'&&activeOccupancy(state,o,count))};
   });
 }
 export function scenarioObjectiveBanners(state){
   const banners={A:0,B:0};
   const config=state.victoryObjectives;
   if(config)for(const o of config.rules){
-    if(config.claimed.includes(o.id)||(o.mode!=='START_TURN_CAPTURE'&&occupied(state,o)>=o.minUnits))banners[o.side]+=o.banners;
+    if(config.claimed.includes(o.id)||(o.mode!=='START_TURN_CAPTURE'&&activeOccupancy(state,o)))banners[o.side]+=o.banners;
   }
   return banners;
 }
@@ -53,7 +61,7 @@ export function claimScenarioObjectives(state,startTurn=false){
   if(!state.victoryObjectives)return [];
   const captured=[];
   for(const o of state.victoryObjectives.rules){
-    if(o.mode==='OCCUPY'||state.victoryObjectives.claimed.includes(o.id))continue;
+    if(temporary(o)||state.victoryObjectives.claimed.includes(o.id))continue;
     if(o.mode==='START_TURN_CAPTURE'&&(!startTurn||state.turn!==o.side))continue;
     if(occupied(state,o)<o.minUnits)continue;
     state.victoryObjectives.claimed.push(o.id);captured.push(o.id);

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {validScenarioObjectives,projectScenarioObjectives,scenarioObjectiveBanners,claimScenarioObjectives} from './scenario-objectives.mjs';
 import {projectPublicSectionHistory,SECTION_PUBLIC_HISTORY_LIMIT} from './public-section-history.mjs';
 import {validPhysicalFaces,physicalReviewPermissions,stepPhysicalReview} from './physical-dice-review.mjs';
 import {OFFICIAL_BOARD_GEOMETRY,officialSectorCells} from '../hex-grid/hex.mjs';
@@ -2173,6 +2174,41 @@ test('territorial objectives: temporary occupancy, permanent capture, victory an
  const bad=tacticalCardSetup('MOVE_FIRE_MOVE',true,10);bad.enableMoveFireMoveLab=true;
  bad.scenarioObjectives=[{id:'bad',side:'A',mode:'CAPTURE',cells:[{col:13,row:0}],minUnits:1,banners:1}];
  assert.throws(()=>init(bad),/INVALID_SECTION_SCENARIO_OBJECTIVES/);
+});
+
+test('relative majority objective: ties, thresholds, temporary scoring and public counts',()=>{
+ const cells=[{col:2,row:4},{col:3,row:4},{col:4,row:4}];
+ const rules=['A','B'].map(side=>({id:'majority_'+side,side,mode:'MAJORITY_OCCUPY',cells,minUnits:1,banners:2}));
+ const state={board:{units:[],leaders:[{id:'leader',side:'A',...cells[0]}]},victoryObjectives:{rules,claimed:[]}};
+ const objectives=state.victoryObjectives;
+ assert.equal(validScenarioObjectives(objectives,[],LAB_SCENARIO_GEOMETRY),true);
+ assert.equal(validScenarioObjectives({...objectives,claimed:['majority_A']},[],LAB_SCENARIO_GEOMETRY),false);
+ const score=()=>scenarioObjectiveBanners(state);
+ const u=(id,side,index)=>({id,side,...cells[index]});
+ assert.deepEqual(score(),{A:0,B:0});
+ state.board.units=[u('a','A',0)];
+ assert.deepEqual(score(),{A:2,B:0});
+ assert.deepEqual(projectScenarioObjectives(state).map(o=>[o.occupied,o.opponentOccupied,o.active]),[[1,0,true],[0,1,false]]);
+ state.board.units.push(u('b','B',1));
+ assert.deepEqual(score(),{A:0,B:0});
+ state.board.units.push(u('b2','B',2));
+ assert.deepEqual(score(),{A:0,B:2});
+ assert.deepEqual(claimScenarioObjectives(state,true),[]);
+ assert.deepEqual(objectives.claimed,[]);
+ state.board.units.splice(2,1);
+ assert.deepEqual(score(),{A:0,B:0});
+ state.board.units.splice(1,1);
+ rules[0].minUnits=2;
+ assert.deepEqual(score(),{A:0,B:0});
+ state.board.units.push(u('a2','A',1));
+ assert.deepEqual(score(),{A:2,B:0});
+ state.board.units=[];
+ assert.deepEqual(score(),{A:0,B:0});
+ const cfg=createAncientsScenarioSetup('crossroads-v1');
+ cfg.scenarioObjectives=structuredClone(rules);
+ const initial=init({...cfg,randomIndex:n=>n-1});
+ assert.deepEqual(replay(initial,[]),initial);
+ assert.deepEqual(project(initial,'A').victoryObjectives.map(o=>o.mode),['MAJORITY_OCCUPY','MAJORITY_OCCUPY']);
 });
 
 test('external scenario import: schema, provenance, authority, isolation and replay',()=>{
