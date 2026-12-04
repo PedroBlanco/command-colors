@@ -23,7 +23,7 @@ async function withBrowser(run,{owner='alice'}={}) {
       async dispatch(event){return await this.handlers.get(event)?.({preventDefault(){}})}});
     return elements.get(id);
   }
-  const document={hidden:false,getElementById:element,createElement:()=>({value:'',textContent:'',attributes:{},handlers:new Map(),
+  const document={hidden:false,getElementById:element,createElement:()=>({value:'',textContent:'',children:[],appendChild(child){this.children.push(child);},attributes:{},handlers:new Map(),
     setAttribute(name,value){this.attributes[name]=value;},addEventListener(name,fn){this.handlers.set(name,fn);},
     async dispatch(name){return this.handlers.get(name)?.();}}),
     addEventListener(name,fn){handlers.set(name,fn)},async dispatch(name){await handlers.get(name)?.()}};
@@ -75,6 +75,7 @@ async function withBrowser(run,{owner='alice'}={}) {
           ...(state.labPhase==='ASSIGN_ORDERS'&&state.labTurn==='A'?{selectionCard:{family:'ORDINARY_SECTION',section:'LEFT',maximumOrders:2,unitIds:['unitA'],leaderIds:['leaderA']}}:{}),
           ...(state.labHistoryLimit?{historyLimitReached:true}:{}),
           ...(state.labDice?{diceLab:state.labDice}:{}),
+          ...(state.labPublicHistory?{publicHistory:state.labPublicHistory}:{}),
           ...(state.labScenario?{scenario:state.labScenario}:{}),
           ...(state.labObjectives?{victoryObjectives:state.labObjectives}:{}),
           ...(state.labUnitExit?{scenarioUnitExit:state.labUnitExit}:{}),
@@ -658,4 +659,28 @@ test('browser: history limit and victory block commands, but keep the match read
  assert.equal(ctx.element('ancients-card-hint').textContent,'');
  assert.equal(ctx.element('ancients-board-viewport').className,'ancients-board-detail');
  assert.equal(ctx.element('ancients-board-viewport').scrollLeft,0);
+}));
+
+test('browser: public Ancients history shows latest actions and clears on logout',()=>withBrowser(async ctx=>{
+ await ctx.element('login-form').dispatch('submit');
+ ctx.state.lobby='READY';ctx.state.lab=true;ctx.state.labRevision=2;
+ ctx.state.labPublicHistory={total:2,firstSequence:1,items:[
+  {sequence:1,side:'A',title:'Carta jugada',cardDefinitionId:'ORDER_2_LEFT',details:[]},
+  {sequence:2,side:'B',title:'Dados revisados · marisma',details:['Revisión: Rechazada']}
+ ]};
+ await ctx.element('create').dispatch('click');
+ assert.equal(ctx.element('ancients-history').hidden,false);
+ assert.equal(ctx.element('ancients-history-items').children.length,2);
+ const [recent,old]=ctx.element('ancients-history-items').children;
+ assert.match(recent.children[0].textContent,/#2.*Dados revisados/);
+ assert.match(recent.children[1].textContent,/Rechazada/);
+ assert.match(old.children[1].textContent,/Orden a 2 unidades o líderes/);
+ ctx.element('ancients-history').open=true;
+ await ctx.element('ancients-refresh').dispatch('click');
+ assert.equal(ctx.element('ancients-history').open,true);
+ assert.equal(ctx.element('ancients-history-items').children[0],recent);
+ await ctx.element('logout').dispatch('click');
+ assert.equal(ctx.element('ancients-history').hidden,true);
+ assert.equal(ctx.element('ancients-history').open,false);
+ assert.equal(ctx.element('ancients-history-items').children.length,0);
 }));

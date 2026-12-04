@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {projectPublicSectionHistory,SECTION_PUBLIC_HISTORY_LIMIT} from './public-section-history.mjs';
 import {validPhysicalFaces,physicalReviewPermissions,stepPhysicalReview} from './physical-dice-review.mjs';
 import {OFFICIAL_BOARD_GEOMETRY,officialSectorCells} from '../hex-grid/hex.mjs';
 import {createAncientsScenarioSetup,listAncientsScenarios,createAncientsBaseDeck,BASE_DECK_COUNTS,createAncientsScenarioCatalog,LAB_SCENARIO_GEOMETRY} from './scenario-catalog.mjs';
@@ -3074,4 +3075,37 @@ test('V50 shared physical review: permissions match transitions and no rejected 
  assert.equal(validPhysicalFaces([],0),false);
  assert.equal(validPhysicalFaces(['LEADER'],1),true);
  assert.equal(stepPhysicalReview({side:'A',roller:'A',declaration:null,count:1,action:'DECLARE',faces:['UNKNOWN']}).reason,'INVALID_DECLARATION');
+});
+
+test('V51 public history is bounded, explicit, readable and does not expose private payloads',()=>{
+ const row=(sequence,event)=>({sequence,visibility:'public',payload:JSON.stringify({sequence,visibility:'public',...event})});
+ const rows=[
+  row(1,{kind:'SECTION_CARD_PLAYED_LAB',side:'A',definitionId:'ORDER_2_LEFT',instanceId:'PRIVATE_CARD'}),
+  row(2,{kind:'SECTION_MARSH_PHYSICAL_DECLARED_LAB',side:'B',roller:'B',faces:['LIGHT'],risk:{unitId:'A1',cell:{col:2,row:4},count:1,key:'PRIVATE_KEY'}}),
+  row(3,{kind:'SECTION_RETREAT_APPLIED_LAB',side:'B',targetId:'B1',retreat:{path:[{col:3,row:2},{col:3,row:1},{col:3,row:0}],missing:0},
+    marshChecks:[{unitId:'B1',cell:{col:3,row:1},face:'LIGHT',blocksLost:1,unitEliminated:true,source:'PHYSICAL'}],
+    unitEliminated:true,blocksApplied:1,blocksRemaining:0,victory:{winner:'A',banners:{A:3,B:2}}}),
+  row(4,{kind:'SECTION_ESCAPE_PHYSICAL_REVIEWED_LAB',side:'A',faces:['FLAG'],review:'DISPUTED'}),
+  row(5,{kind:'SECTION_MARSH_LEADER_EVADED_LAB',side:'A',leaderId:'L1',path:[{col:1,row:2},{col:2,row:2}],exit:false,
+    escape:{source:'PHYSICAL',eliminated:true,rolls:[{step:1,terrain:'MARSH',results:['LEADER'],eliminated:true}]}}),
+  row(6,{kind:'FUTURE_UNKNOWN_EVENT',side:'A',unitId:'PRIVATE_UNIT',faces:['LEADER'],yourHand:['PRIVATE_HAND'],commands:['PRIVATE_COMMAND']})
+ ];
+ const history=projectPublicSectionHistory(rows);const [card,declaration,retreat,review,escape,unknown]=history.items;
+ assert.equal(history.total,6);assert.equal(history.firstSequence,1);assert.equal(card.cardDefinitionId,'ORDER_2_LEFT');
+ assert.match(declaration.details.join(' '),/Ligera/);assert.match(declaration.details.join(' '),/\(3,5\)/);
+ assert.match(retreat.details.join(' '),/Ruta solicitada: \(4,3\) → \(4,2\) → \(4,1\)/);
+ assert.match(retreat.details.join(' '),/Ruta hasta la última comprobación: \(4,3\) → \(4,2\)/);
+ assert.match(retreat.details.join(' '),/Unidad eliminada en marisma/);
+ assert.match(retreat.details.join(' '),/victoria del bando A/);
+ assert.match(review.details.join(' '),/Rechazada/);
+ assert.match(escape.details.join(' '),/Paso de interrupción: 1/);
+ assert.deepEqual(unknown,{sequence:6,side:'A',title:'Acción registrada',details:[]});
+ assert.doesNotMatch(JSON.stringify(history),/PRIVATE_/);
+ assert.deepEqual(projectPublicSectionHistory([]),{total:0,firstSequence:null,items:[]});
+ const long=projectPublicSectionHistory(Array.from({length:SECTION_PUBLIC_HISTORY_LIMIT+10},(_,i)=>row(i+1,{kind:'SECTION_MOVEMENT_CLOSED_LAB',side:'A'})));
+ assert.equal(long.items.length,SECTION_PUBLIC_HISTORY_LIMIT);assert.equal(long.firstSequence,11);
+ assert.equal(long.total,SECTION_PUBLIC_HISTORY_LIMIT+10);
+ assert.throws(()=>projectPublicSectionHistory([{...rows[0],visibility:'private'}]),/INVALID_SECTION_PUBLIC_HISTORY/);
+ assert.throws(()=>projectPublicSectionHistory([{...rows[0],sequence:2}]),/INVALID_SECTION_PUBLIC_HISTORY/);
+ assert.throws(()=>projectPublicSectionHistory([row(1,{kind:'SECTION_CARD_PLAYED_LAB',visibility:'private'})]),/INVALID_SECTION_PUBLIC_HISTORY/);
 });

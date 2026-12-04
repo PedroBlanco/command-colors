@@ -456,6 +456,8 @@ test('Ancients HTTP: own hand, ordered movement and SQLite replay through explic
  assert.equal(a.body.state.yourHand.length,3);
  assert.equal(b.body.state.yourHand.length,3);
  assert.equal(a.body.state.opponentCardCount,3);
+ assert.deepEqual(a.body.state.publicHistory,{total:0,firstSequence:null,items:[]});
+ assert.deepEqual(b.body.state.publicHistory,a.body.state.publicHistory);
  assert.equal(JSON.stringify(a.body).includes(b.body.state.yourHand[0].instanceId),false);
  assert.equal(JSON.stringify(b.body).includes(a.body.state.yourHand[0].instanceId),false);
  // A corrupted or miswired adapter must not leak the other side's private
@@ -497,6 +499,14 @@ test('Ancients HTTP: own hand, ordered movement and SQLite replay through explic
  const movedView=(await request(cookies.alice)).body.state;
  assert.equal(movedView.revision,3);
  assert.deepEqual(movedView.movedUnitIds,[unit]);
+ assert.equal(movedView.publicHistory.total,3);
+ assert.deepEqual(movedView.publicHistory.items.map(e=>e.sequence),[1,2,3]);
+ assert.equal(movedView.publicHistory.items[0].cardDefinitionId,card.definitionId);
+ assert.equal(movedView.publicHistory.items[1].details.includes('Unidades ordenadas: 1'),true);
+ assert.deepEqual((await request(cookies.bob)).body.state.publicHistory,movedView.publicHistory);
+ assert.equal(JSON.stringify(movedView.publicHistory).includes(card.instanceId),false);
+ assert.equal(JSON.stringify(movedView.publicHistory).includes('browser_move_001'),false);
+ assert.equal((await request(cookies.outsider)).status,404);
  const at=movedView.board.find(p=>p.id===unit);
  assert.deepEqual({col:at.col,row:at.row},path.at(-1));
  assert.equal((await request(cookies.alice,'/commands','POST',command)).body.code,'ALREADY_APPLIED');
