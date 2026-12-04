@@ -88,24 +88,28 @@ function summarize(e,corrected){
   if(corrected)lines.push('Movimiento rectificado posteriormente; ya no está vigente.');
   if(e.from)add('Origen',cell(e.from));
   const staged=typeof kind==='string'&&(kind.endsWith('_STAGED_LAB')||kind==='SECTION_UNIT_EVADE_CHOSEN_LAB');
-  const requested=e.plannedPath??e.retreat?.path??e.unitEvasion?.path??e.leaderEvasion?.path??e.path;
   const checks=Array.isArray(e.marshChecks)?e.marshChecks:[];
-  let effective=e.path??e.retreat?.path??e.unitEvasion?.path??e.leaderEvasion?.path;
+  const stop=checks.find(c=>c.unitEliminated||c.leaderEliminated&&!c.unitId);
   const escape=e.leaderEvasion?.escape??e.escape;
   const escapeStop=escape?.rolls?.find(c=>c.eliminated===true);
-  if(escapeStop&&number(escapeStop.step)&&Array.isArray(effective))effective=effective.slice(0,escapeStop.step);
-  const stop=checks.find(c=>c.unitEliminated||c.leaderEliminated&&!c.unitId);
-  if(stop&&Array.isArray(effective)){
-    const index=effective.findIndex(c=>equalCell(c,stop.cell));
-    if(index>=0)effective=effective.slice(0,index+1);
+  function showRoute(requested,effective,{kind='Ruta',pending=false,unapplied=false,terrain=false,leader=false}={}){
+    if(!Array.isArray(requested))return;
+    if(pending){add(kind+' elegida'+(e.victory?.winner?'':' (pendiente de resolución)'),route(requested)||'sin desplazamiento');return;}
+    let actual=effective??requested;
+    if(terrain&&stop){
+      const index=actual.findIndex(c=>equalCell(c,stop.cell));
+      if(index>=0)actual=actual.slice(0,index+1);
+    }
+    if(leader&&escapeStop&&number(escapeStop.step))actual=actual.slice(0,escapeStop.step);
+    const full=route(requested),short=route(actual);
+    if(full!==short){add(kind+' prevista',full);add(kind+' hasta la baja',short||'sin desplazamiento');}
+    else if(unapplied)add(kind+' prevista',full||'sin desplazamiento');
+    else add(kind+' registrada',short||'sin desplazamiento');
   }
-  if(staged)add('Ruta elegida (no aplicada todavía)',route(requested)||'sin desplazamiento');
-  else if(Array.isArray(requested)){
-    const full=route(requested),actual=route(effective);
-    if(full!==actual){add('Ruta prevista',full);add('Ruta hasta la baja',actual);}
-    else if(e.unitEvasion&&!e.unitEvasion.applied&&!stop)add('Ruta de evasión prevista',full);
-    else add('Ruta registrada',actual||'sin desplazamiento');
-  }
+  if(e.retreat)showRoute(e.retreat.path,e.retreat.path,{kind:'Retirada',terrain:true,pending:staged,unapplied:e.outcome==='ARCHIVED_WITHOUT_EFFECTS'});
+  if(e.unitEvasion)showRoute(e.unitEvasion.path,e.unitEvasion.path,{kind:'Evasión de unidad',terrain:true,unapplied:!e.unitEvasion.applied&&!stop});
+  if(e.leaderEvasion)showRoute(e.leaderEvasion.path,e.leaderEvasion.path,{kind:'Evasión de líder',leader:true});
+  if(e.path||e.plannedPath)showRoute(e.plannedPath??e.path,e.path,{pending:staged,terrain:true,leader:!!e.escape});
   if(e.to&&!staged)add(stop?'Último hexágono alcanzado':'Destino registrado',cell(stop?.cell??e.to));
   if(e.risk){add('Comprobación en',cell(e.risk.cell));addCount('Paso de evasión',e.risk.step);addCount('Dados requeridos',e.risk.count??e.risk.diceCount);}
   if(e.withdrawn===true)lines.push('Propuesta retirada por su autor.');
@@ -134,7 +138,7 @@ function summarize(e,corrected){
   const blocking=e.retreat?.blockingLosses??e.blockingLosses;
   if(Array.isArray(blocking))for(const loss of blocking.slice(0,117)){
     const who=ids(loss.unitId??loss.leaderId);
-    if(who&&number(loss.blocksLost))add(staged?'Pérdidas previstas por bloqueo':'Pérdidas por bloqueo registradas',who+' · '+loss.blocksLost);
+    if(who&&number(loss.blocksLost))add('Pérdidas previstas por bloqueo',who+' · '+loss.blocksLost);
   }
   for(const c of checks.slice(0,117)){
     const at=cell(c.cell),who=ids(c.unitId??c.leaderId),face=dice([c.face]);
