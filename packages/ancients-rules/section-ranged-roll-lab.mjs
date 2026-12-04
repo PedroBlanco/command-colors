@@ -103,6 +103,7 @@ export function initializeSectionDiceLab(unitTypes,{casualties=false,morale=fals
     ...(physicalRampageDice?{rampagePhysical:null}:{}),
     ...(physicalEscapeDice?{escapePhysical:null}:{}),
     ...(physicalMarshMoveDice?{marshMovePhysical:null}:{}),
+    ...(resolutionSafety?{rampageTarget:null}:{}),
     ...(morale?{morale:null}:{}),
     ...(retreatLeaders?{retreatPending:null}:{}),
     ...(rampage?{rampage:[]}:{}),
@@ -670,11 +671,7 @@ function elephantLossBoard(state,choice,revision,physicalChecks=undefined,marshD
   const affected=[];
   const losses=[...choice.blockingLosses,...(choice.blocksLost?[{unitId:target.id,blocksLost:choice.blocksLost}]:[])];
   for(const loss of losses){
-    if(loss.leaderId){
-      rampageLeaderLoss(shadow,shadow.board.leaders.find(l=>l.id===loss.leaderId),revision);
-      if(state.diceLab.version>=50&&sectionVictory(shadow)?.winner)break;
-      continue;
-    }
+    if(loss.leaderId){rampageLeaderLoss(shadow,shadow.board.leaders.find(l=>l.id===loss.leaderId),revision);continue;}
     const unit=shadow.board.units.find(u=>u.id===loss.unitId);
     const leader=shadow.board.leaders.find(l=>l.side===unit.side&&hex(l)===hex(unit));
     const amount=Math.min(shadow.diceLab.blocks[unit.id],loss.blocksLost);
@@ -682,9 +679,8 @@ function elephantLossBoard(state,choice,revision,physicalChecks=undefined,marshD
     if(leader)affected.push({leaderId:leader.id,unitId:unit.id,eliminated,
       reused:unit.id===target.id&&state.diceLab.leaderCheck?.leaderId===leader.id});
     applyRampageUnitLoss(shadow,unit.id,amount,revision);
-    // Do not award subsequent blocker casualties after the decisive loss.
-    if(state.diceLab.version>=50&&sectionVictory(shadow)?.winner)break;
   }
+  // Blocked retreat losses are simultaneous (unlike ordered rampage rolls).
   if(sectionVictory(shadow)?.winner){
     if(physicalChecks?.length)fail();
     return {shadow,checks:[]};
@@ -997,6 +993,7 @@ export function settleSectionVictory(next,event,startTurn=false){
     if(d.version>=32)d.marshPending=null;
     if(d.version>=47)d.escapePhysical=null;
     if(d.version>=48)d.marshMovePhysical=null;
+    if(d.version>=50)d.rampageTarget=null;
     if(source!==next){
       next.board=source.board;next.footLab.unitTypes=source.footLab.unitTypes;
       d.blocks=source.diceLab.blocks;d.casualties=source.diceLab.casualties;
@@ -1047,7 +1044,7 @@ function validRampageFaces(faces){
 }
 function rampagePhysicalTarget(state,id,roller){
   const d=state.diceLab;
-  if(!(d?.version>=44)||state.diceModeAgreement.mode!=='PHYSICAL'||d.elephantRetreatPending)return null;
+  if(!(d?.version>=44)||state.diceModeAgreement.mode!=='PHYSICAL'||d.elephantRetreatPending||d.version>=50&&d.rampageTarget!==id)return null;
   const ctx=elephantContext(state);
   if(!ctx||ctx.leaderPending)return null;
   const piece=ctx.units.find(u=>u.id===id&&!d.rampage.some(r=>r.unitId===u.id));
@@ -1113,6 +1110,7 @@ function applyRampagePhysical(state,next,command){
     }
     const roll=deriveRampageWithLeader(target.shadow,target.piece,state.revision+1,leaderStage?p.primaryFaces:p.faces,leaderStage?p.faces:undefined);
     next.diceLab.rampage.push(roll);next.diceLab.rampagePhysical=null;
+    if(d.version>=50)next.diceLab.rampageTarget=null;
     return {accepted:true,event:{kind:'SECTION_ELEPHANT_RAMPAGE_ROLL_LAB',...roll,roller:p.roller,reviewedBy:side,review:'ACCEPTED',combatResolved:false}};
   }
   if(command.type!=='RETRY_SECTION_RAMPAGE_PHYSICAL_LAB'||!physicalReviewPermissions(side,p.roller,p.review).canRetry)return deny('RAMPAGE_PHYSICAL_NOT_AVAILABLE');
@@ -1140,7 +1138,7 @@ function projectRampagePhysical(state,side){
 export function assertSectionDiceLab(state){
   const d=state.diceLab;
   if(!state.combatLab||!record(d)||![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50].includes(d.version)||!keyOK(d.key)||
-     Object.keys(d).length!==(d.version>=48?25:d.version>=47?24:d.version>=44?23:d.version>=39?22:d.version>=32?21:d.version>=31?19:d.version>=30?18:d.version>=29?17:d.version>=28?16:d.version>=27?15:d.version>=26?14:d.version>=10?13:d.version>=9?12:d.version>=7?11:d.version>=5?10:d.version>=3?9:d.version===2?8:6)||!record(d.blocks)||
+     Object.keys(d).length!==(d.version>=50?26:d.version>=48?25:d.version>=47?24:d.version>=44?23:d.version>=39?22:d.version>=32?21:d.version>=31?19:d.version>=30?18:d.version>=29?17:d.version>=28?16:d.version>=27?15:d.version>=26?14:d.version>=10?13:d.version>=9?12:d.version>=7?11:d.version>=5?10:d.version>=3?9:d.version===2?8:6)||!record(d.blocks)||
      Object.keys(d.blocks).length!==state.board.units.length||
      state.board.units.some(u=>!Object.hasOwn(d.blocks,u.id)||
        !Number.isSafeInteger(d.blocks[u.id])||d.blocks[u.id]<1||
@@ -1252,6 +1250,13 @@ export function assertSectionDiceLab(state){
       }
     }
   }
+  if(d.version>=50&&d.rampageTarget!==null){
+    const ctx=elephantContext(state);
+    if(!ctx||ctx.leaderPending||d.elephantRetreatPending||d.escapePhysical||d.marshMovePhysical||
+       !ctx.units.some(u=>u.id===d.rampageTarget&&!d.rampage.some(r=>r.unitId===u.id))||
+       rampageShadow(state,ctx).pending||
+       d.rampagePhysical&&d.rampagePhysical.unitId!==d.rampageTarget)fail();
+  }
   if(d.version>=44&&d.rampagePhysical!==null){
     const p=d.rampagePhysical;
     if(!record(p)||!['A','B'].includes(p.roller))fail();
@@ -1277,7 +1282,7 @@ export const SECTION_DICE_COMMANDS=Object.freeze([
   'ARCHIVE_SECTION_RANGED_LAB','RETRY_SECTION_PHYSICAL_LAB','ROLL_SECTION_LEADER_CASUALTY_LAB',
   'DECLARE_SECTION_LEADER_PHYSICAL_LAB','REVIEW_SECTION_LEADER_PHYSICAL_LAB','RETRY_SECTION_LEADER_PHYSICAL_LAB',
   'DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB','REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB','RETRY_SECTION_RAMPAGE_PHYSICAL_LAB',
-  'EVADE_SECTION_LEADER_LAB','CHOOSE_SECTION_ELEPHANT_RED_LAB','CHOOSE_SECTION_MORALE_LAB','RETREAT_SECTION_UNIT_LAB','ROLL_SECTION_ELEPHANT_RAMPAGE_LAB','EVADE_SECTION_RAMPAGE_LEADER_LAB'
+  'EVADE_SECTION_LEADER_LAB','CHOOSE_SECTION_ELEPHANT_RED_LAB','CHOOSE_SECTION_MORALE_LAB','RETREAT_SECTION_UNIT_LAB','CHOOSE_SECTION_RAMPAGE_TARGET_LAB','ROLL_SECTION_ELEPHANT_RAMPAGE_LAB','EVADE_SECTION_RAMPAGE_LEADER_LAB'
 ]);
 
 function agreedDiceModeError(state,type){
@@ -1385,17 +1390,27 @@ export function applySectionDiceCommand(state,next,command,acceptedEscape=undefi
     next.diceLab.leaderCheck=deriveLeaderCheck(state,state.revision+1);
     event={kind:'SECTION_LEADER_CASUALTY_CAPTURED_LAB',side,
       ...next.diceLab.leaderCheck,combatResolved:false};
+  }else if(command.type==='CHOOSE_SECTION_RAMPAGE_TARGET_LAB'){
+    const ctx=elephantContext(state);
+    if(d.version<50||!ctx||ctx.leaderPending||d.elephantRetreatPending||d.rampageTarget!==null||
+       side!==sectionCombatSide(state)||rampageShadow(state,ctx).pending)return deny('RAMPAGE_TARGET_CHOICE_NOT_AVAILABLE');
+    const unit=ctx.units.find(u=>u.id===command.unitId&&!d.rampage.some(r=>r.unitId===u.id));
+    if(!unit)return deny('INVALID_RAMPAGE_TARGET');
+    next.diceLab.rampageTarget=unit.id;
+    event={kind:'SECTION_RAMPAGE_TARGET_CHOSEN_LAB',side,unitId:unit.id,roller:sectionRampageRollSide(state,unit)};
   }else if(command.type==='ROLL_SECTION_ELEPHANT_RAMPAGE_LAB'){
     const ctx=elephantContext(state);
     if(!ctx||d.elephantRetreatPending||(d.version<33&&side!==sectionCombatSide(state)))return deny('ELEPHANT_RAMPAGE_NOT_AVAILABLE');
     if(ctx.leaderPending)return deny('ELEPHANT_LEADER_EFFECTS_PENDING');
     const unit=ctx.units.find(u=>u.id===command.unitId&&!d.rampage.some(r=>r.unitId===u.id));
     if(!unit)return deny('INVALID_RAMPAGE_TARGET');
+    if(d.version>=50&&d.rampageTarget!==unit.id)return deny('RAMPAGE_TARGET_CHOICE_REQUIRED');
     if(side!==sectionRampageRollSide(state,unit))return deny('RAMPAGE_WRONG_ROLLER');
     const replayed=d.version>=8?rampageShadow(state,ctx):null;
     if(replayed?.pending)return deny('RAMPAGE_LEADER_EVASION_PENDING');
     const roll=replayed?deriveRampageWithLeader(replayed.shadow,unit,state.revision+1):deriveRampageRoll(state,unit,state.revision+1);
     next.diceLab.rampage.push(roll);
+    if(d.version>=50)next.diceLab.rampageTarget=null;
     // roll.side describes the affected piece; preserve that historical field.
     event={kind:'SECTION_ELEPHANT_RAMPAGE_ROLL_LAB',side,...roll,
       ...(d.version>=33?{roller:side}:{}),combatResolved:false};
@@ -1696,7 +1711,8 @@ export function projectSectionDiceLab(state,side){
     ...(d.version>=5?{retreatPending:structuredClone(d.retreatPending)}:{}),
     ...(d.version>=7?{rampage:elephant?{rolls:structuredClone(d.rampage),
       remaining:remaining.map(u=>({unitId:u.id,side:u.side,...(d.version>=33?{rollBy:sectionRampageRollSide(state,u)}:{})})),
-      canRoll:mayAct&&remaining.some(u=>sectionRampageRollSide(state,u)===side),...(d.version>=8?{evasion:rampageReplay?.pending?{leaderId:rampageReplay.pending.leaderId,side:rampageReplay.pending.side,options:side===rampageReplay.pending.side&&!d.escapePhysical?rampageReplay.pending.options:[]}:null}:{})}:null}:{}),
+      canRoll:mayAct&&remaining.some(u=>sectionRampageRollSide(state,u)===side&&(d.version<50||u.id===d.rampageTarget)),
+      ...(d.version>=50?{selectedTarget:d.rampageTarget,chooseBy:sectionCombatSide(state),canChooseTarget:mayAct&&side===sectionCombatSide(state)&&d.rampageTarget===null&&remaining.length>0}:{}),...(d.version>=8?{evasion:rampageReplay?.pending?{leaderId:rampageReplay.pending.leaderId,side:rampageReplay.pending.side,options:side===rampageReplay.pending.side&&!d.escapePhysical?rampageReplay.pending.options:[]}:null}:{})}:null}:{}),
     ...(d.version>=9?{elephantRetreatPending:structuredClone(d.elephantRetreatPending)}:{}),
     ...(d.version>=10?{victory:sectionVictory(state)}:{}),
     ...(d.version>=12?{unitEvadePending:!d.firstStrike?.window&&state.combatLab.plan?.evadePath===null,
@@ -1728,6 +1744,7 @@ export function resetSectionDiceTurn(next){
   if(next.diceLab.version>=44)next.diceLab.rampagePhysical=null;
   if(next.diceLab.version>=47)next.diceLab.escapePhysical=null;
   if(next.diceLab.version>=48)next.diceLab.marshMovePhysical=null;
+  if(next.diceLab.version>=50)next.diceLab.rampageTarget=null;
   if(next.diceLab.version>=3)next.diceLab.morale=null;
   if(next.diceLab.version>=5)next.diceLab.retreatPending=null;
   if(next.diceLab.version>=7)next.diceLab.rampage=[];

@@ -3152,9 +3152,9 @@ test('V52 long marsh retreat completes and allows turn end without the old ten-c
  run('END_EXPERIMENTAL_TURN');assert.equal(s.turn,'B');assert.equal(validate(s),true);assert.deepEqual(replay(initial,log),s);
 });
 
-test('V52 decisive elephant blocker loss stops further casualties; V49 replay unchanged',()=>{
+test('V52 blocked elephant losses remain simultaneous; rampage order and draw',()=>{
  for(const safety of [false,true]){
-  const c=physicalBlockerSetup();Object.assign(c,{enablePhysicalEscapeDiceLab:true,enablePhysicalMarshMoveDiceLab:true,enablePhysicalMarshCombatDiceLab:true,enableResolutionSafetyLab:safety,victoryTargets:{A:1,B:9}});
+  const c=physicalBlockerSetup();Object.assign(c,{enablePhysicalEscapeDiceLab:true,enablePhysicalMarshMoveDiceLab:true,enablePhysicalMarshCombatDiceLab:true,enableResolutionSafetyLab:safety,victoryTargets:{A:1,B:2}});
   c.movementUnitTypes.b1='ELEPHANT';
   c.board.units.push({id:'bBlock',side:'B',col:5,row:3},{id:'aBlock',side:'A',col:4,row:3},{id:'third',side:'A',col:3,row:3});
   Object.assign(c.movementUnitTypes,{bBlock:'HEAVY_INFANTRY',aBlock:'HEAVY_INFANTRY',third:'HEAVY_INFANTRY'});
@@ -3166,6 +3166,15 @@ test('V52 decisive elephant blocker loss stops further casualties; V49 replay un
   run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_RANGED_LAB',{attackerId:'a1',targetId:'b1'});
   run('DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:['FLAG','SWORDS']});run('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true},'B');
   for(const item of project(s,'A').diceLab.rampage.remaining){
+   if(safety){
+    assert.equal(project(s,'A').diceLab.rampage.canChooseTarget,true);
+    assert.equal(project(s,'B').diceLab.rampage.canChooseTarget,false);
+    assert.equal(apply(s,cmd('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',s.revision,{actor:item.rollBy,unitId:item.unitId,faces:['FLAG','SWORDS']})).accepted,false);
+    run('CHOOSE_SECTION_RAMPAGE_TARGET_LAB',{unitId:item.unitId});
+    assert.equal(project(s,item.rollBy).diceLab.rampage.canRoll,true);
+    assert.equal(project(s,'A').diceLab.rampage.selectedTarget,item.unitId);
+    assert.equal(apply(s,cmd('CHOOSE_SECTION_RAMPAGE_TARGET_LAB',s.revision,{unitId:item.unitId})).accepted,false);
+   }
    run('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId:item.unitId,faces:['FLAG','SWORDS']},item.rollBy);
    run('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:true},item.rollBy==='A'?'B':'A');
   }
@@ -3173,9 +3182,9 @@ test('V52 decisive elephant blocker loss stops further casualties; V49 replay un
   assert.equal(route.blockingLosses[0].unitId,'bBlock');
   run('RETREAT_SECTION_UNIT_LAB',{path:route.path},'B');
   assert.equal(s.diceLab.version,safety?50:49);
-  assert.equal(project(s,'A').diceLab.victory.winner,'A');
-  assert.deepEqual(s.diceLab.casualties.map(c=>c.id),safety?['bBlock']:route.blockingLosses.map(l=>l.unitId));
-  assert.equal(s.diceLab.blocks.aBlock,safety?1:undefined);assert.equal(s.diceLab.blocks.third,safety?1:undefined);
+  assert.equal(project(s,'A').diceLab.victory.winner,'DRAW');
+  assert.deepEqual(s.diceLab.casualties.map(c=>c.id),route.blockingLosses.map(l=>l.unitId));
+  assert.equal(s.diceLab.blocks.aBlock,undefined);assert.equal(s.diceLab.blocks.third,undefined);
   assert.deepEqual(project(s,'A').phaseActions,{canEndTurn:false,canFinishMovement:false});
   assert.equal(apply(s,cmd('END_EXPERIMENTAL_TURN',s.revision)).code,'MATCH_FINISHED');
   assert.equal(validate(s),true);assert.deepEqual(replay(initial,log),s);

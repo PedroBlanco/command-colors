@@ -26,6 +26,7 @@ const labels=Object.freeze({
  SECTION_RANGED_ARCHIVED_LAB:'Disparo archivado',SECTION_CLOSE_ARCHIVED_LAB:'Combate archivado',
  SECTION_FIRST_STRIKE_ARCHIVED_LAB:'Primer golpe archivado',SECTION_BATTLE_BACK_ARCHIVED_LAB:'Contraataque archivado',
  SECTION_BONUS_CLOSE_ARCHIVED_LAB:'Combate adicional archivado',SECTION_CHARGE_ROLL_DISPUTED_LAB:'Tirada de carga rechazada',
+ SECTION_RAMPAGE_TARGET_CHOSEN_LAB:'Pieza seleccionada para estampida',
  SECTION_ELEPHANT_RAMPAGE_ROLL_LAB:'Tirada de estampida',SECTION_RAMPAGE_PRIMARY_ACCEPTED_LAB:'Dados de estampida aceptados',
  SECTION_RAMPAGE_LEADER_EVADED_LAB:'Evasión de líder tras estampida o retirada',
  SECTION_MARSH_LEADER_EVADED_LAB:'Evasión de líder en marisma',

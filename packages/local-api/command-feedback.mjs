@@ -130,6 +130,8 @@ const explanations=Object.freeze({
   PHYSICAL_REVIEW_NOT_AVAILABLE:'Solo el adversario puede revisar la tirada física pendiente.',
   PHYSICAL_REVIEW_REQUIRED:'Es necesaria la conformidad del adversario con la tirada física.',
   PHYSICAL_ROLL_DISPUTED:'El adversario no está de acuerdo con los resultados declarados.',
+  RAMPAGE_TARGET_CHOICE_REQUIRED:'El jugador que provocó la estampida debe elegir primero la pieza que se comprobará.',
+  RAMPAGE_TARGET_CHOICE_NOT_AVAILABLE:'No se puede elegir otra pieza mientras hay una comprobación de estampida pendiente.',
   RAMPAGE_WRONG_ROLLER:'La estampida contra esa pieza debe resolverla el otro jugador.',
   COMBAT_RESOLUTION_REQUIRED:'El combate debe resolverse aplicando sus efectos y las decisiones pendientes; no puede archivarse sin efectos.',
   LEADER_PHYSICAL_NOT_AVAILABLE:'No hay una comprobación física de líder disponible.',

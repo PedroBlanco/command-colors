@@ -54,6 +54,7 @@ const deckFeedbackSlots=Object.freeze({
   'ancients-evade-leader':'ancients-combat-feedback',
   'ancients-confirm-morale':'ancients-combat-feedback',
   'ancients-confirm-retreat':'ancients-combat-feedback',
+  'ancients-choose-rampage-target':'ancients-combat-feedback',
   'ancients-roll-rampage':'ancients-combat-feedback',
   'ancients-declare-rampage':'ancients-combat-feedback',
   'ancients-accept-rampage':'ancients-combat-feedback',
@@ -216,6 +217,11 @@ function ancientsNextAction(state){
   if(d?.blocker==='MORALE_CHOICE_PENDING')return step(defender,'Elegir cuántas banderas ignora.');
   if(d?.blocker==='RETREAT_PENDING'){
     if(d.rampage?.remaining?.length){
+      if(Object.hasOwn(d.rampage,'selectedTarget')){
+        if(!d.rampage.selectedTarget)return step(d.rampage.chooseBy,'Elegir la siguiente pieza de la estampida.');
+        const piece=d.rampage.remaining.find(u=>u.unitId===d.rampage.selectedTarget);
+        return step(piece?.rollBy??combatSide,'Resolver los dados de estampida contra '+d.rampage.selectedTarget+'.');
+      }
       const rollers=[...new Set(d.rampage.remaining.map(u=>u.rollBy??combatSide))];
       return step(rollers.includes(state.you)?state.you:rollers[0],
         d.rampage.remaining.some(u=>u.rollBy)?'Resolver las tiradas de estampida contra las piezas del adversario.':'Resolver las tiradas de estampida.');
@@ -962,7 +968,11 @@ function renderAncients() {
     :last?.retreat?`Retirada aplicada: ${last.retreat.path.length} pasos, ${last.retreat.blocksLost} bloques perdidos.`:'';
   const rampage=dice?.rampage,rampageChoice=el('ancients-rampage-choice'),oldRampage=rampageChoice.value;
   rampageChoice.replaceChildren();
-  const rollable=(rampage?.remaining??[]).filter(u=>(u.rollBy??dice.combatSide??cached.turn)===cached.you);
+  const orderedRampage=!!rampage&&Object.hasOwn(rampage,'selectedTarget');
+  const chooseRampage=orderedRampage&&rampage.canChooseTarget&&!stopped;
+  const rollable=(rampage?.remaining??[]).filter(u=>chooseRampage||orderedRampage?chooseRampage||u.unitId===rampage.selectedTarget:(u.rollBy??dice.combatSide??cached.turn)===cached.you);
+  el('ancients-choose-rampage-target').hidden=!chooseRampage;
+  el('ancients-choose-rampage-target').disabled=!chooseRampage;
   for(const u of rollable){
     const option=document.createElement('option');option.value=u.unitId;
     option.textContent=u.unitId+' ('+(u.side===cached.you?'propia':'adversaria')+')';rampageChoice.appendChild(option);
@@ -971,7 +981,7 @@ function renderAncients() {
   el('ancients-rampage-controls').hidden=!rampage&&!last?.rampage;
   const rampagePhysical=dice?.rampagePhysical,rampageIsPhysical=dice?.rampageDiceMode==='PHYSICAL';
   const mayDeclareRampage=!stopped&&rampageIsPhysical&&(!!rampage?.canRoll||!!rampagePhysical?.canDeclare);
-  rampageChoice.disabled=!!rampagePhysical||stopped||!rollable.length;
+  rampageChoice.disabled=!!rampagePhysical||stopped||!rollable.length||orderedRampage&&!chooseRampage;
   if(rampagePhysical?.primaryFaces&&rollable.some(u=>u.unitId===rampagePhysical.unitId))rampageChoice.value=rampagePhysical.unitId;
   const rampageCount=rampagePhysical?.count??2;
   el('ancients-rampage-die-2-label').hidden=rampageCount===1;
@@ -1699,6 +1709,7 @@ action('ancients-evade-rampage',()=>{
   if(!o)throw Error('LEADER_EVASION_NOT_AVAILABLE');
   return sendAncients('EVADE_SECTION_RAMPAGE_LEADER_LAB',{path:o.path,exit:o.exit});
 });
+action('ancients-choose-rampage-target',()=>sendAncients('CHOOSE_SECTION_RAMPAGE_TARGET_LAB',{unitId:el('ancients-rampage-choice').value}));
 action('ancients-declare-rampage',()=>{
   const p=cached?.diceLab?.rampagePhysical;
   return sendAncients('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId:p?.primaryFaces||p?.blocker?p.unitId:el('ancients-rampage-choice').value,faces:Array.from({length:p?.count??2},(_,i)=>el('ancients-rampage-die-'+(i+1)).value)});
