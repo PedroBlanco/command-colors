@@ -223,7 +223,7 @@ function ancientsNextAction(state){
     if(d.retreat?.options?.length||!d.retreat?.reason)return step(defender,'Elegir la ruta de retirada.');
     return step(combatSide,'Resolver el efecto pendiente de la retirada.');
   }
-  if(d?.pending)return step(combatSide,d.blocker?'Resolver el efecto pendiente: '+d.blocker+'.':'Aplicar las bajas y medallas.');
+  if(d?.pending)return step(combatSide,d.blocker?'Resolver el efecto pendiente: '+describeCommandError(new Error(d.blocker)):'Aplicar las bajas y medallas.');
   if(d?.battleBackPending)return step(other(turn),'Decidir si responde al combate.');
   if(d?.momentumPending)return step(turn,'Decidir si realiza un avance de ímpetu.');
   if(d?.bonusClosePending)return step(turn,'Elegir un combate adicional o renunciar.');
@@ -777,11 +777,11 @@ function renderAncients() {
     exitButton.disabled=!isTurn||movementLocked||noMove||cached.phase!=='LAB_RESOLUTION_PENDING'||!ancientsDraft||ancientsDraft.kind==='LEADER'||!authorized;
     exitButton.textContent='Salir por borde enemigo (+'+(rule?.banners??1)+' med.)';
   }
-  el('ancients-end').disabled=!isTurn||cached.phase!=='LAB_RESOLUTION_PENDING'||Boolean(combat?.plan)||!!cached.diceLab?.battleBackPending||!!cached.diceLab?.momentumPending||!!cached.diceLab?.bonusClosePending||!!combat?.pendingWarriorCharges?.length||marshPending;
+  el('ancients-end').disabled=stopped||(cached.phaseActions?!cached.phaseActions.canEndTurn:!isTurn||cached.phase!=='LAB_RESOLUTION_PENDING'||Boolean(combat?.plan)||!!cached.diceLab?.battleBackPending||!!cached.diceLab?.momentumPending||!!cached.diceLab?.bonusClosePending||!!combat?.pendingWarriorCharges?.length||marshPending);
   el('ancients-finish-movement').hidden=!combat;
   const finishMove=el('ancients-finish-movement');
   finishMove.textContent=mfm==='FIRST'&&movementClosed?'Terminar disparos / segundo movimiento':'Terminar movimiento';
-  finishMove.disabled=marshPending||!combat||!isTurn||cached.phase!=='LAB_RESOLUTION_PENDING'||secondMove||(movementClosed&&(!mfm||!!combat.plan));
+  finishMove.disabled=stopped||(cached.phaseActions?!cached.phaseActions.canFinishMovement:marshPending||!combat||!isTurn||cached.phase!=='LAB_RESOLUTION_PENDING'||secondMove||(movementClosed&&(!mfm||!!combat.plan)));
   el('ancients-clear-path').disabled=!ancientsDraft;
   el('ancients-move').disabled=!isTurn||movementLocked||noMove||cached.phase!=='LAB_RESOLUTION_PENDING'||
     !ancientsDraft?.path.length||!!(ancientsDraft?.kind!=='LEADER'&&ancientsDraft?.path.length&&(cached.board??[]).some(u=>u.col===ancientsDraft.path.at(-1).col&&u.row===ancientsDraft.path.at(-1).row));
