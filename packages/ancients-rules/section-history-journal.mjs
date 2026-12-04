@@ -9,6 +9,7 @@ import {randomInt} from 'node:crypto';
 import {getBoardGeometry,LAB_BOARD_GEOMETRY,OFFICIAL_BOARD_GEOMETRY,officialSectorCells} from '../hex-grid/hex.mjs';
 import {assessAncientsTerrainDiceCap} from './terrain-dice-cap.mjs';
 import {ANCIENTS_BATTLE_DIE_FACES,BASE_UNIT_DIE_SYMBOLS} from './battle-dice.mjs';
+import {validPhysicalFaces,physicalReviewPermissions,stepPhysicalReview} from './physical-dice-review.mjs';
 import {BASE_UNIT_STARTING_BLOCKS} from './block-loss-preview.mjs';
 import {screenBaseAncientsSectionCardOrders, BASE_SECTION_CARD_LIMITS, SELECTION_CARD_DEFINITIONS, GROUP_CARD_DEFINITIONS, ATTACK_CARD_DEFINITIONS, LEADERSHIP_CARD_DEFINITIONS, FIRE_CARD_DEFINITIONS, effectiveSectionCard, selectionCardOptions, screenSelectionCardOrders} from './section-card-order-screen.mjs';
 import {ANCIENTS_RULESET,assessBaseMovement,BASE_MOVEMENT_PROFILES} from './movement-profile.mjs';
@@ -745,31 +746,26 @@ function assertCardDicePhysical(state){
     fail('INVALID_CARD_DICE_STATE');
 }
 function applyCardDicePhysical(state,next,command){
-  const p=state.cardDicePhysical,side=command.actor,own=side===state.turn;
+  const p=state.cardDicePhysical,side=command.actor;
   if(!(state.diceLab?.version>=43)||!p||state.phase!=='ASSIGN_ORDERS')return reject('CARD_DICE_NOT_AVAILABLE');
-  if(command.type==='DECLARE_SECTION_CARD_PHYSICAL_LAB'){
-    if(!own||p.review!=='AWAITING_DECLARATION')return reject('CARD_DICE_NOT_AVAILABLE');
-    if(!Array.isArray(command.faces)||command.faces.length!==state.handAtPlay.cards.length||
-       !command.faces.every(f=>ANCIENTS_BATTLE_DIE_FACES.includes(f)))return reject('INVALID_CARD_DICE_DECLARATION');
-    next.cardDicePhysical={field:p.field,review:'AWAITING_OPPONENT',faces:copy(command.faces)};
-    return {accepted:true,event:{kind:'SECTION_CARD_PHYSICAL_DECLARED_LAB',side,field:p.field,faces:copy(command.faces)}};
+  const step=stepPhysicalReview({side,roller:state.turn,declaration:p,count:state.handAtPlay.cards.length,
+    action:command.type.split('_')[0],faces:command.faces,accept:command.accept});
+  if(!step.accepted)return reject(step.reason==='INVALID_DECLARATION'?'INVALID_CARD_DICE_DECLARATION':
+    step.reason==='REVIEW_NOT_AVAILABLE'?'CARD_DICE_REVIEW_NOT_AVAILABLE':'CARD_DICE_NOT_AVAILABLE');
+  next.cardDicePhysical=step.declaration?{field:p.field,...step.declaration}:null;
+  if(step.decision==='DECLARED')return {accepted:true,event:{kind:'SECTION_CARD_PHYSICAL_DECLARED_LAB',side,field:p.field,faces:copy(command.faces)}};
+  if(step.decision==='RETRY'){
+    next.cardDicePhysical={field:p.field,review:'AWAITING_DECLARATION',faces:null};
+    return {accepted:true,event:{kind:'SECTION_CARD_PHYSICAL_RETRY_LAB',side,field:p.field}};
   }
-  if(command.type==='REVIEW_SECTION_CARD_PHYSICAL_LAB'){
-    if(own||p.review!=='AWAITING_OPPONENT'||typeof command.accept!=='boolean')return reject('CARD_DICE_REVIEW_NOT_AVAILABLE');
-    if(command.accept){next.diceLab[p.field]=copy(p.faces);next.cardDicePhysical=null;}
-    else next.cardDicePhysical.review='DISPUTED';
-    return {accepted:true,event:{kind:'SECTION_CARD_PHYSICAL_REVIEWED_LAB',side,field:p.field,accepted:command.accept}};
-  }
-  if(command.type!=='RETRY_SECTION_CARD_PHYSICAL_LAB'||!own||p.review!=='DISPUTED')return reject('CARD_DICE_NOT_AVAILABLE');
-  next.cardDicePhysical={field:p.field,review:'AWAITING_DECLARATION',faces:null};
-  return {accepted:true,event:{kind:'SECTION_CARD_PHYSICAL_RETRY_LAB',side,field:p.field}};
+  if(step.decision==='ACCEPTED')next.diceLab[p.field]=step.faces;
+  return {accepted:true,event:{kind:'SECTION_CARD_PHYSICAL_REVIEWED_LAB',side,field:p.field,accepted:command.accept}};
 }
 function projectCardDicePhysical(state,side){
   const p=state.cardDicePhysical;
   if(!p)return null;
-  const own=side===state.turn,active=!sectionVictory(state)?.winner&&state.revision<sectionHistoryCommandLimit(state);
-  return {...copy(p),count:state.handAtPlay.cards.length,canDeclare:active&&own&&p.review==='AWAITING_DECLARATION',
-    canReview:active&&!own&&p.review==='AWAITING_OPPONENT',canRetry:active&&own&&p.review==='DISPUTED'};
+  const active=!sectionVictory(state)?.winner&&state.revision<sectionHistoryCommandLimit(state);
+  return {...copy(p),count:state.handAtPlay.cards.length,...physicalReviewPermissions(side,state.turn,p.review,active)};
 }
 
 export function assertSectionHistoryLab(s){
@@ -884,7 +880,7 @@ const MARSH_MOVE_COMMANDS=new Set(['DECLARE_SECTION_MARSH_PHYSICAL_LAB','REVIEW_
 class MarshRiskRequired extends Error{
   constructor(risk){super('MARSH_RISK_REQUIRED');this.risk=risk;}
 }
-const validMarshFaces=(faces,count)=>Array.isArray(faces)&&faces.length===count&&[...faces].every(f=>ANCIENTS_BATTLE_DIE_FACES.includes(f));
+const validMarshFaces=validPhysicalFaces;
 function marshMoveMode(state){
   return state.diceLab?.version>=48&&state.diceModeAgreement.mode==='PHYSICAL';
 }
@@ -930,21 +926,17 @@ function applyMarshMovePhysical(state,command){
   const roller=p.risk.roller??(p.move.actor==='A'?'B':'A'),side=command.actor;
   const next=copy(state),n=next.diceLab.marshMovePhysical;
   const info={roller,risk:copy(p.risk),riskIndex:p.accepted.length};
+  const step=stepPhysicalReview({side,roller,declaration:p.declaration,count:p.risk.count,
+    action:command.type.split('_')[0],faces:command.faces,accept:command.accept});
+  if(!step.accepted)return reject(step.reason==='INVALID_DECLARATION'?'INVALID_MARSH_MOVE_PHYSICAL_DECLARATION':
+    step.reason==='REVIEW_NOT_AVAILABLE'?'MARSH_MOVE_PHYSICAL_REVIEW_NOT_AVAILABLE':'MARSH_MOVE_PHYSICAL_NOT_AVAILABLE');
+  n.declaration=step.declaration;
   let event;
-  if(command.type==='DECLARE_SECTION_MARSH_PHYSICAL_LAB'){
-    if(side!==roller||p.declaration!==null)return reject('MARSH_MOVE_PHYSICAL_NOT_AVAILABLE');
-    if(!validMarshFaces(command.faces,p.risk.count))return reject('INVALID_MARSH_MOVE_PHYSICAL_DECLARATION');
-    n.declaration={review:'AWAITING_OPPONENT',faces:[...command.faces]};
-    event={kind:'SECTION_MARSH_PHYSICAL_DECLARED_LAB',side,...info,faces:[...command.faces]};
-  }else if(command.type==='RETRY_SECTION_MARSH_PHYSICAL_LAB'){
-    if(side!==roller||p.declaration?.review!=='DISPUTED')return reject('MARSH_MOVE_PHYSICAL_NOT_AVAILABLE');
-    n.declaration=null;event={kind:'SECTION_MARSH_PHYSICAL_RETRY_LAB',side,...info};
-  }else{
-    if(side===roller||p.declaration?.review!=='AWAITING_OPPONENT'||typeof command.accept!=='boolean')
-      return reject('MARSH_MOVE_PHYSICAL_REVIEW_NOT_AVAILABLE');
-    if(!command.accept)n.declaration.review='DISPUTED';
-    else{
-      n.accepted.push([...p.declaration.faces]);n.declaration=null;
+  if(step.decision==='DECLARED')event={kind:'SECTION_MARSH_PHYSICAL_DECLARED_LAB',side,...info,faces:[...command.faces]};
+  else if(step.decision==='RETRY')event={kind:'SECTION_MARSH_PHYSICAL_RETRY_LAB',side,...info};
+  else{
+    if(step.decision==='ACCEPTED'){
+      n.accepted.push(step.faces);
       const result=marshalMovement(state,p,n.accepted,false);
       if(result.marshRisk)n.risk=result.marshRisk;
       else{

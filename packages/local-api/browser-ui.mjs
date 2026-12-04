@@ -1621,10 +1621,14 @@ action('ancients-move',()=>{
 });
 action('ancients-revise-orders',()=>sendAncients('REVISE_SECTION_ORDERS_LAB'));
 action('ancients-revise-movement',()=>sendAncients('REVISE_SECTION_MOVEMENT_LAB'));
-action('ancients-card-dice-declare',()=>sendAncients(cached?.diceLab?.marshMovePhysical?'DECLARE_SECTION_MARSH_PHYSICAL_LAB':cached?.diceLab?.escapePhysical?'DECLARE_SECTION_ESCAPE_PHYSICAL_LAB':'DECLARE_SECTION_CARD_PHYSICAL_LAB',{faces:el('ancients-card-dice-faces').value.toUpperCase().trim().split(/[\s,;]+/).filter(Boolean)}));
-action('ancients-card-dice-accept',()=>sendAncients(cached?.diceLab?.marshMovePhysical?'REVIEW_SECTION_MARSH_PHYSICAL_LAB':cached?.diceLab?.escapePhysical?'REVIEW_SECTION_ESCAPE_PHYSICAL_LAB':'REVIEW_SECTION_CARD_PHYSICAL_LAB',{accept:true}));
-action('ancients-card-dice-reject',()=>sendAncients(cached?.diceLab?.marshMovePhysical?'REVIEW_SECTION_MARSH_PHYSICAL_LAB':cached?.diceLab?.escapePhysical?'REVIEW_SECTION_ESCAPE_PHYSICAL_LAB':'REVIEW_SECTION_CARD_PHYSICAL_LAB',{accept:false}));
-action('ancients-card-dice-retry',()=>sendAncients(cached?.diceLab?.marshMovePhysical?'RETRY_SECTION_MARSH_PHYSICAL_LAB':cached?.diceLab?.escapePhysical?'RETRY_SECTION_ESCAPE_PHYSICAL_LAB':'RETRY_SECTION_CARD_PHYSICAL_LAB'));
+function sendSharedPhysicalDice(action,fields){
+  const family=cached?.diceLab?.marshMovePhysical?'MARSH':cached?.diceLab?.escapePhysical?'ESCAPE':'CARD';
+  return sendAncients(action+'_SECTION_'+family+'_PHYSICAL_LAB',fields);
+}
+action('ancients-card-dice-declare',()=>sendSharedPhysicalDice('DECLARE',{faces:el('ancients-card-dice-faces').value.toUpperCase().trim().split(/[\s,;]+/).filter(Boolean)}));
+action('ancients-card-dice-accept',()=>sendSharedPhysicalDice('REVIEW',{accept:true}));
+action('ancients-card-dice-reject',()=>sendSharedPhysicalDice('REVIEW',{accept:false}));
+action('ancients-card-dice-retry',()=>sendSharedPhysicalDice('RETRY'));
 action('ancients-propose-dice-mode',()=>sendAncients('PROPOSE_SECTION_DICE_MODE_LAB',{mode:cached.diceModeAgreement?.mode==='DIGITAL'?'PHYSICAL':'DIGITAL'}));
 action('ancients-accept-dice-mode',()=>sendAncients('REVIEW_SECTION_DICE_MODE_LAB',{accept:true}));
 action('ancients-reject-dice-mode',()=>sendAncients('REVIEW_SECTION_DICE_MODE_LAB',{accept:false}));

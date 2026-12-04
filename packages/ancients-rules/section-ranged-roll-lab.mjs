@@ -11,6 +11,7 @@ const geometryOf=state=>getBoardGeometry(state.scenario?.geometry);
 import {assessAncientsTerrainMovement,fortificationProtects,isMarshHex,pathHasMarsh,isRetreatBlockedHex} from './terrain-movement.mjs';
 import {BASE_MOVEMENT_PROFILES} from './movement-profile.mjs';
 import {ANCIENTS_BATTLE_DIE_FACES,BASE_UNIT_DIE_SYMBOLS,captureBaseAncientsRangedDice,interpretBaseAncientsRangedDice,interpretBaseAncientsCloseDice} from './battle-dice.mjs';
+import {validPhysicalFaces,physicalReviewPermissions,stepPhysicalReview} from './physical-dice-review.mjs';
 import {BASE_UNIT_STARTING_BLOCKS,previewBaseAncientsRangedBlockLoss} from './block-loss-preview.mjs';
 import {planBaseAncientsRangedResolution,captureBaseAncientsLeaderCasualtyDice,
   previewBaseAncientsLeaderCasualtyCheck} from './ranged-resolution-sequence.mjs';
@@ -444,22 +445,15 @@ export function applySectionEscapePhysical(state,next,command){
   if(!state.diceLab?.escapePhysical)return deny('ESCAPE_PHYSICAL_NOT_AVAILABLE');
   const {p,risk,roller}=escapeStage(state),side=command.actor,n=next.diceLab.escapePhysical;
   const info={leaderId:p.leaderId,riskIndex:p.accepted.length,roller};
-  if(command.type==='DECLARE_SECTION_ESCAPE_PHYSICAL_LAB'){
-    if(side!==roller||p.declaration!==null)return deny('ESCAPE_PHYSICAL_NOT_AVAILABLE');
-    if(!validPhysicalLeaderFaces(command.faces,risk.diceCount))return deny('INVALID_ESCAPE_PHYSICAL_DECLARATION');
-    n.declaration={review:'AWAITING_OPPONENT',faces:[...command.faces]};
-    return {accepted:true,event:{kind:'SECTION_ESCAPE_PHYSICAL_DECLARED_LAB',side,...info,faces:[...command.faces]}};
-  }
-  if(command.type==='RETRY_SECTION_ESCAPE_PHYSICAL_LAB'){
-    if(side!==roller||p.declaration?.review!=='DISPUTED')return deny('ESCAPE_PHYSICAL_NOT_AVAILABLE');
-    n.declaration=null;
-    return {accepted:true,event:{kind:'SECTION_ESCAPE_PHYSICAL_RETRY_LAB',side,...info}};
-  }
-  if(command.type!=='REVIEW_SECTION_ESCAPE_PHYSICAL_LAB'||side===roller||
-     p.declaration?.review!=='AWAITING_OPPONENT'||typeof command.accept!=='boolean')return deny('ESCAPE_PHYSICAL_REVIEW_NOT_AVAILABLE');
-  if(!command.accept)n.declaration.review='DISPUTED';
-  else{
-    n.accepted.push([...p.declaration.faces]);n.declaration=null;
+  const step=stepPhysicalReview({side,roller,declaration:p.declaration,count:risk.diceCount,
+    action:command.type.split('_')[0],faces:command.faces,accept:command.accept});
+  if(!step.accepted)return deny(step.reason==='INVALID_DECLARATION'?'INVALID_ESCAPE_PHYSICAL_DECLARATION':
+    step.reason==='REVIEW_NOT_AVAILABLE'?'ESCAPE_PHYSICAL_REVIEW_NOT_AVAILABLE':'ESCAPE_PHYSICAL_NOT_AVAILABLE');
+  n.declaration=step.declaration;
+  if(step.decision==='DECLARED')return {accepted:true,event:{kind:'SECTION_ESCAPE_PHYSICAL_DECLARED_LAB',side,...info,faces:[...command.faces]}};
+  if(step.decision==='RETRY')return {accepted:true,event:{kind:'SECTION_ESCAPE_PHYSICAL_RETRY_LAB',side,...info}};
+  if(step.decision==='ACCEPTED'){
+    n.accepted.push(step.faces);
     if(escapePrefix(p.option,n.accepted).complete){
       const faces=n.accepted;
       next.diceLab.escapePhysical=null;
@@ -479,17 +473,14 @@ function projectMarshMovePhysical(state,side){
   const roller=p.risk.roller??(p.move.actor==='A'?'B':'A'),review=p.declaration?.review??'AWAITING_DECLARATION';
   return {path:structuredClone(p.move.path??state.combatLab.plan?.evadePath??[]),unitId:p.move.unitId??p.risk.unitId??null,leaderId:p.move.leaderId??p.risk.leaderId??null,
     accepted:structuredClone(p.accepted),risk:structuredClone(p.risk),roller,count:p.risk.count,review,
-    faces:p.declaration?[...p.declaration.faces]:null,canDeclare:side===roller&&review==='AWAITING_DECLARATION',
-    canReview:side!==roller&&review==='AWAITING_OPPONENT',canRetry:side===roller&&review==='DISPUTED'};
+    faces:p.declaration?[...p.declaration.faces]:null,...physicalReviewPermissions(side,roller,review)};
 }
 function projectEscapePhysical(state,side){
   if(!state.diceLab.escapePhysical)return null;
   const {p,risk,roller}=escapeStage(state),review=p.declaration?.review??'AWAITING_DECLARATION';
   return {leaderId:p.leaderId,path:structuredClone(p.option.path),exit:p.option.exit,
     accepted:structuredClone(p.accepted),risk:structuredClone(risk),roller,count:risk.diceCount,review,
-    faces:p.declaration?[...p.declaration.faces]:null,
-    canDeclare:side===roller&&review==='AWAITING_DECLARATION',canReview:side!==roller&&review==='AWAITING_OPPONENT',
-    canRetry:side===roller&&review==='DISPUTED'};
+    faces:p.declaration?[...p.declaration.faces]:null,...physicalReviewPermissions(side,roller,review)};
 }
 
 // V7: one digital roll per adjacent unit, in the order chosen by the
@@ -542,9 +533,7 @@ function rampageHitContext(state,piece,results){
   const leaderCount=leader&&!winsOnUnit&&unit&&blocksLost?(eliminated?1:2):0;
   return {unit,leader,blocksLost,eliminated,winsOnUnit,leaderCount};
 }
-function validPhysicalLeaderFaces(faces,count){
-  return Array.isArray(faces)&&faces.length===count&&[...faces].every(f=>ANCIENTS_BATTLE_DIE_FACES.includes(f));
-}
+const validPhysicalLeaderFaces=validPhysicalFaces;
 function deriveRampageWithLeader(state,piece,revision,physicalFaces,physicalLeaderFaces){
   const d=state.diceLab;
   const rollId='section_rampage_'+revision,draw=sectionRollIndex(d.key,rollId);
@@ -1067,25 +1056,19 @@ function applyBlockerPhysical(state,next,command){
   if(!check)return deny('RAMPAGE_PHYSICAL_NOT_AVAILABLE');
   const p=stage.physical,n=next.diceLab.elephantRetreatPending;
   const identity={unitId:check.unitId,leaderId:check.leaderId,roller:check.roller};
-  if(command.type==='DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB'){
-    if(p||side!==check.roller||command.unitId!==check.unitId)return deny('RAMPAGE_PHYSICAL_NOT_AVAILABLE');
-    if(!validPhysicalLeaderFaces(command.faces,check.count))return deny('INVALID_RAMPAGE_PHYSICAL_DECLARATION');
-    n.physical={review:'AWAITING_OPPONENT',faces:[...command.faces]};
-    return {accepted:true,event:{kind:'SECTION_BLOCKER_LEADER_PHYSICAL_DECLARED_LAB',side,...identity,faces:[...command.faces]}};
+  if(command.type==='DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB'&&command.unitId!==check.unitId)return deny('RAMPAGE_PHYSICAL_NOT_AVAILABLE');
+  const step=stepPhysicalReview({side,roller:check.roller,declaration:p,count:check.count,
+    action:command.type.split('_')[0],faces:command.faces,accept:command.accept});
+  if(!step.accepted)return deny(step.reason==='INVALID_DECLARATION'?'INVALID_RAMPAGE_PHYSICAL_DECLARATION':
+    step.reason==='REVIEW_NOT_AVAILABLE'?'RAMPAGE_PHYSICAL_REVIEW_NOT_AVAILABLE':'RAMPAGE_PHYSICAL_NOT_AVAILABLE');
+  n.physical=step.declaration;
+  if(step.decision==='DECLARED')return {accepted:true,event:{kind:'SECTION_BLOCKER_LEADER_PHYSICAL_DECLARED_LAB',side,...identity,faces:[...command.faces]}};
+  if(step.decision==='RETRY')return {accepted:true,event:{kind:'SECTION_BLOCKER_LEADER_PHYSICAL_RETRY_LAB',side,...identity}};
+  if(step.decision==='ACCEPTED'){
+    n.physicalChecks.push({leaderId:check.leaderId,faces:step.faces});
+    n.checks=elephantStoredLossBoard(state,n).checks;
   }
-  if(command.type==='REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB'){
-    if(!p||side===check.roller||p.review!=='AWAITING_OPPONENT'||typeof command.accept!=='boolean')return deny('RAMPAGE_PHYSICAL_REVIEW_NOT_AVAILABLE');
-    if(!command.accept)n.physical.review='DISPUTED';
-    else{
-      n.physicalChecks.push({leaderId:check.leaderId,faces:[...p.faces]});
-      n.physical=null;
-      n.checks=elephantStoredLossBoard(state,n).checks;
-    }
-    return {accepted:true,event:{kind:'SECTION_BLOCKER_LEADER_PHYSICAL_REVIEWED_LAB',side,...identity,faces:[...p.faces],review:command.accept?'ACCEPTED':'DISPUTED'}};
-  }
-  if(command.type!=='RETRY_SECTION_RAMPAGE_PHYSICAL_LAB'||side!==check.roller||p?.review!=='DISPUTED')return deny('RAMPAGE_PHYSICAL_NOT_AVAILABLE');
-  n.physical=null;
-  return {accepted:true,event:{kind:'SECTION_BLOCKER_LEADER_PHYSICAL_RETRY_LAB',side,...identity}};
+  return {accepted:true,event:{kind:'SECTION_BLOCKER_LEADER_PHYSICAL_REVIEWED_LAB',side,...identity,faces:[...p.faces],review:command.accept?'ACCEPTED':'DISPUTED'}};
 }
 function applyRampagePhysical(state,next,command){
   if(physicalBlockerMode(state)&&state.diceLab.elephantRetreatPending)return applyBlockerPhysical(state,next,command);
@@ -1093,7 +1076,7 @@ function applyRampagePhysical(state,next,command){
   const leaderStage=d.version>=45&&!!p?.primaryFaces;
   if(command.type==='DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB'){
     if(leaderStage){
-      if(p.review!=='AWAITING_DECLARATION'||side!==p.roller||command.unitId!==p.unitId)return deny('RAMPAGE_PHYSICAL_NOT_AVAILABLE');
+      if(!physicalReviewPermissions(side,p.roller,p.review).canDeclare||command.unitId!==p.unitId)return deny('RAMPAGE_PHYSICAL_NOT_AVAILABLE');
       const target=rampagePhysicalTarget(state,p.unitId,p.roller);
       if(!target)return deny('RAMPAGE_PHYSICAL_NOT_AVAILABLE');
       const count=rampageHitContext(target.shadow,target.piece,p.primaryFaces).leaderCount;
@@ -1108,7 +1091,7 @@ function applyRampagePhysical(state,next,command){
   }
   if(!p||!rampagePhysicalTarget(state,p.unitId,p.roller))return deny('RAMPAGE_PHYSICAL_NOT_AVAILABLE');
   if(command.type==='REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB'){
-    if(side===p.roller||p.review!=='AWAITING_OPPONENT'||typeof command.accept!=='boolean')return deny('RAMPAGE_PHYSICAL_REVIEW_NOT_AVAILABLE');
+    if(!physicalReviewPermissions(side,p.roller,p.review).canReview||typeof command.accept!=='boolean')return deny('RAMPAGE_PHYSICAL_REVIEW_NOT_AVAILABLE');
     if(!command.accept){
       next.diceLab.rampagePhysical.review='DISPUTED';
       return {accepted:true,event:{kind:'SECTION_RAMPAGE_PHYSICAL_REVIEWED_LAB',side,unitId:p.unitId,accepted:false,...(leaderStage?{leaderStage:true}:{})}};
@@ -1125,7 +1108,7 @@ function applyRampagePhysical(state,next,command){
     next.diceLab.rampage.push(roll);next.diceLab.rampagePhysical=null;
     return {accepted:true,event:{kind:'SECTION_ELEPHANT_RAMPAGE_ROLL_LAB',...roll,roller:p.roller,reviewedBy:side,review:'ACCEPTED',combatResolved:false}};
   }
-  if(command.type!=='RETRY_SECTION_RAMPAGE_PHYSICAL_LAB'||side!==p.roller||p.review!=='DISPUTED')return deny('RAMPAGE_PHYSICAL_NOT_AVAILABLE');
+  if(command.type!=='RETRY_SECTION_RAMPAGE_PHYSICAL_LAB'||!physicalReviewPermissions(side,p.roller,p.review).canRetry)return deny('RAMPAGE_PHYSICAL_NOT_AVAILABLE');
   next.diceLab.rampagePhysical=leaderStage?{...p,faces:null,review:'AWAITING_DECLARATION'}:null;
   return {accepted:true,event:{kind:'SECTION_RAMPAGE_PHYSICAL_RETRY_LAB',side,unitId:p.unitId,...(leaderStage?{leaderStage:true}:{})}};
 }
@@ -1135,10 +1118,7 @@ function projectRampagePhysical(state,side){
     const {checkPending:check}=elephantStageShadow(state);
     if(check){
       const p=stage.physical,review=p?.review??'AWAITING_DECLARATION',active=!sectionVictory(state)?.winner;
-      return {...check,blocker:true,review,faces:p?[...p.faces]:null,
-        canDeclare:active&&side===check.roller&&!p,
-        canReview:active&&side!==check.roller&&review==='AWAITING_OPPONENT',
-        canRetry:active&&side===check.roller&&review==='DISPUTED'};
+      return {...check,blocker:true,review,faces:p?[...p.faces]:null,...physicalReviewPermissions(side,check.roller,review,active)};
     }
   }
   const p=state.diceLab.rampagePhysical;
@@ -1146,9 +1126,8 @@ function projectRampagePhysical(state,side){
   const active=!sectionVictory(state)?.winner;
   const target=p.primaryFaces?rampagePhysicalTarget(state,p.unitId,p.roller):null;
   const count=target?rampageHitContext(target.shadow,target.piece,p.primaryFaces).leaderCount:2;
-  return {...structuredClone(p),canReview:active&&side!==p.roller&&p.review==='AWAITING_OPPONENT',
-    canRetry:active&&side===p.roller&&p.review==='DISPUTED',
-    ...(state.diceLab.version>=45?{count,canDeclare:active&&side===p.roller&&p.review==='AWAITING_DECLARATION'}:{})};
+  const {canDeclare,canReview,canRetry}=physicalReviewPermissions(side,p.roller,p.review,active);
+  return {...structuredClone(p),canReview,canRetry,...(state.diceLab.version>=45?{count,canDeclare}:{})};
 }
 
 export function assertSectionDiceLab(state){
@@ -1337,7 +1316,7 @@ export function applySectionDiceCommand(state,next,command,acceptedEscape=undefi
     event={kind:plan.firstStrike?'SECTION_FIRST_STRIKE_ROLL_CAPTURED_LAB':plan.battleBack?'SECTION_BATTLE_BACK_ROLL_CAPTURED_LAB':plan.bonusClose?'SECTION_BONUS_CLOSE_ROLL_CAPTURED_LAB':plan.kind==='CLOSE_PREVIEW'?'SECTION_CLOSE_ROLL_CAPTURED_LAB':'SECTION_RANGED_ROLL_CAPTURED_LAB',side,attackerId:plan.attackerId,
       targetId:plan.targetId,roll:captured.roll,review:captured.review};
   }else if(command.type==='REVIEW_SECTION_RANGED_PHYSICAL_LAB'){
-    if(side===sectionCombatSide(state)||p?.review!=='AWAITING_OPPONENT')return deny('PHYSICAL_REVIEW_NOT_AVAILABLE');
+    if(!physicalReviewPermissions(side,sectionCombatSide(state),p?.review).canReview)return deny('PHYSICAL_REVIEW_NOT_AVAILABLE');
     if(typeof command.accept!=='boolean')return deny('INVALID_PHYSICAL_REVIEW');
     next.diceLab.pending.review=command.accept?'ACCEPTED':'DISPUTED';
     event={kind:'SECTION_PHYSICAL_ROLL_REVIEWED_LAB',side,rollId:p.roll.rollId,
@@ -1346,7 +1325,7 @@ export function applySectionDiceCommand(state,next,command,acceptedEscape=undefi
     // A disputed declaration has not applied any effects. Keep the exact
     // combat plan, ordered-battle allowance and defensive reaction in place.
     // The existing ARCHIVE command retains its historical replay semantics.
-    if(side!==sectionCombatSide(state)||p?.review!=='DISPUTED'||p.roll.source!=='PHYSICAL')
+    if(!physicalReviewPermissions(side,sectionCombatSide(state),p?.review).canRetry||p.roll.source!=='PHYSICAL')
       return deny('PHYSICAL_RETRY_NOT_AVAILABLE');
     next.diceLab.pending=null;
     event={kind:'SECTION_PHYSICAL_ROLL_RETRY_LAB',side,attackerId:plan.attackerId,targetId:plan.targetId,rollId:p.roll.rollId};
@@ -1362,13 +1341,13 @@ export function applySectionDiceCommand(state,next,command,acceptedEscape=undefi
        resolutionBlocker(state,p)!=='LEADER_CHECK_PENDING'||effectiveLeaderCheck(d)||d.leaderPhysical)
       return deny('LEADER_PHYSICAL_NOT_AVAILABLE');
     const count=leaderCheckLoss(state,d.retreatPending?.choice??null).leaderCasualtyCheck.diceCount;
-    if(!Array.isArray(command.faces)||command.faces.length!==count||!command.faces.every(f=>ANCIENTS_BATTLE_DIE_FACES.includes(f)))
+    if(!validPhysicalFaces(command.faces,count))
       return deny('INVALID_LEADER_PHYSICAL_DECLARATION');
     const check=deriveLeaderCheck(state,state.revision+1,d.retreatPending?.choice??null,command.faces);
     next.diceLab.leaderPhysical={review:'AWAITING_OPPONENT',check};
     event={kind:'SECTION_LEADER_PHYSICAL_DECLARED_LAB',side,leaderId:check.leaderId,roll:check.roll,combatResolved:false};
   }else if(command.type==='REVIEW_SECTION_LEADER_PHYSICAL_LAB'){
-    if(d.version<39||side===sectionCombatSide(state)||d.leaderPhysical?.review!=='AWAITING_OPPONENT')
+    if(d.version<39||!physicalReviewPermissions(side,sectionCombatSide(state),d.leaderPhysical?.review).canReview)
       return deny('LEADER_PHYSICAL_REVIEW_NOT_AVAILABLE');
     if(typeof command.accept!=='boolean')return deny('INVALID_PHYSICAL_REVIEW');
     const check=d.leaderPhysical.check;
@@ -1379,7 +1358,7 @@ export function applySectionDiceCommand(state,next,command,acceptedEscape=undefi
     }else next.diceLab.leaderPhysical.review='DISPUTED';
     event={kind:'SECTION_LEADER_PHYSICAL_REVIEWED_LAB',side,rollId:check.roll.rollId,review:command.accept?'ACCEPTED':'DISPUTED',combatResolved:false};
   }else if(command.type==='RETRY_SECTION_LEADER_PHYSICAL_LAB'){
-    if(d.version<39||side!==sectionCombatSide(state)||d.leaderPhysical?.review!=='DISPUTED')
+    if(d.version<39||!physicalReviewPermissions(side,sectionCombatSide(state),d.leaderPhysical?.review).canRetry)
       return deny('LEADER_PHYSICAL_RETRY_NOT_AVAILABLE');
     next.diceLab.leaderPhysical=null;
     event={kind:'SECTION_LEADER_PHYSICAL_RETRY_LAB',side,rollId:d.leaderPhysical.check.roll.rollId,combatResolved:false};
@@ -1664,6 +1643,8 @@ export function projectSectionDiceLab(state,side){
   const finished=!!sectionVictory(state)?.winner;
   // The command reducer accepts only the forced escape while a marsh leader is pending.
   const mayAct=!finished&&!d.marshPending&&!d.leaderPhysical&&!d.rampagePhysical&&!d.escapePhysical&&!d.marshMovePhysical;
+  const combatReview=physicalReviewPermissions(side,sectionCombatSide(state),p?.review,mayAct);
+  const leaderReview=physicalReviewPermissions(side,sectionCombatSide(state),d.leaderPhysical?.review,!finished&&!d.marshPending);
   const blocker=d.marshPending?'LEADER_EVASION_PENDING':p?(p.review==='DISPUTED'?'PHYSICAL_ROLL_DISPUTED':resolutionBlocker(state,p)):null;
   const evasionOptions=d.marshPending?marshLeaderOptions(state):blocker==='LEADER_EVASION_PENDING'?leaderEvasionOptions(state):[];
   const evasionSide=d.marshPending?state.board.leaders.find(l=>l.id===d.marshPending.leaderId)?.side:sectionCombatSide(state)==='A'?'B':'A';
@@ -1682,12 +1663,12 @@ export function projectSectionDiceLab(state,side){
     ...(d.version>=48?{marshMovePhysical:projectMarshMovePhysical(state,side)}:{}),
     ...(d.version>=39?{leaderPhysical:d.leaderPhysical?{review:d.leaderPhysical.review,roll:structuredClone(d.leaderPhysical.check.roll)}:null,
       leaderDiceCount:!finished&&!d.marshPending&&blocker==='LEADER_CHECK_PENDING'&&['ACCEPTED','SERVER_GENERATED'].includes(p?.review)?leaderCheckLoss(state,d.retreatPending?.choice??null).leaderCasualtyCheck.diceCount:null,
-      canReviewLeaderPhysical:!finished&&!d.marshPending&&side!==sectionCombatSide(state)&&d.leaderPhysical?.review==='AWAITING_OPPONENT',
-      canRetryLeaderPhysical:!finished&&!d.marshPending&&side===sectionCombatSide(state)&&d.leaderPhysical?.review==='DISPUTED'}:{}),
+      canReviewLeaderPhysical:leaderReview.canReview,
+      canRetryLeaderPhysical:leaderReview.canRetry}:{}),
     ...(d.version>=31?{firstStrikePending:d.firstStrike.window,canDeclineFirstStrike:mayAct&&side!==state.turn&&d.firstStrike.window,canAcceptFirstStrike:mayAct&&side!==state.turn&&d.firstStrike.window&&state.hands[side].some(c=>c.definitionId==='FIRST_STRIKE'),firstStrikeResumed:d.firstStrike.suppress}:{}),
     pending:p?structuredClone(p):null,last:d.last?structuredClone(d.last):null,
-    canReview:mayAct&&side!==sectionCombatSide(state)&&p?.review==='AWAITING_OPPONENT',
-    canRetryPhysical:mayAct&&side===sectionCombatSide(state)&&p?.review==='DISPUTED'&&p.roll.source==='PHYSICAL',
+    canReview:combatReview.canReview,
+    canRetryPhysical:combatReview.canRetry&&p.roll.source==='PHYSICAL',
     canFinalize:mayAct&&side===sectionCombatSide(state)&&!!p&&!blocker&&p.review!=='AWAITING_OPPONENT',
     canArchive:mayAct&&d.version<38&&side===sectionCombatSide(state)&&!!p&&!!blocker&&!(d.version>=35&&p.review==='DISPUTED')&&blocker!=='ELEPHANT_RED_CHOICE_PENDING'&&
       (!(d.version>=18&&!state.combatLab.plan?.battleBack&&!state.combatLab.plan?.bonusClose&&state.combatLab.movement[state.combatLab.plan?.attackerId]?.battle==='MANDATORY_CLOSE_COMBAT')||p.review==='DISPUTED')&&p.review!=='AWAITING_OPPONENT'&&
