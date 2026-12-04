@@ -61,7 +61,7 @@ function eventTitle(kind){
  if(kind==='SECTION_PHYSICAL_ROLL_RETRY_LAB')return 'Repetición de dados de combate';
  return 'Acción registrada';
 }
-function describe(event){
+function describe(event,corrected=false){
  const kind=event.kind, title=eventTitle(kind);
  const details=[];
  const add=(label,value)=>{if(value!==null&&value!==undefined&&value!=='')details.push(label+': '+value);};
@@ -71,6 +71,10 @@ function describe(event){
   if(!e)return;
   add('Líder',id(e.leaderId));const path=route(e.path),rolls=Array.isArray(e.escape?.rolls)?e.escape.rolls:[];
   add(e.escape?.eliminated?'Ruta elegida':'Ruta de evasión',path);
+  const interruption=rolls.find(roll=>roll.eliminated===true);
+  if(e.escape?.eliminated&&count(interruption?.step)!==null&&Array.isArray(e.path))
+   add('Ruta de evasión hasta la baja',route(e.path.slice(0,interruption.step)));
+  if(e.trapped===true)details.push('Sin ruta legal de evasión');
   for(const roll of rolls){addDice('Riesgo '+(count(roll.step)??'?')+(roll.terrain==='MARSH'?' (marisma)':id(roll.unitId)?' ('+roll.unitId+')':''),roll.results,e.escape.source);}
   if(e.escape?.eliminated){details.push('Líder eliminado durante la evasión');const last=rolls.at(-1);if(last?.eliminated)add('Paso de interrupción',count(last.step));}
   else if(e.exit===true)details.push('Salida del tablero');
@@ -87,14 +91,17 @@ function describe(event){
  add('Unidad',id(event.unitId));add('Líder',id(event.leaderId));
  add('Atacante',id(event.attackerId));add('Objetivo',id(event.targetId));
  addLoss('Unidades ordenadas',event.unitCount);addLoss('Líderes ordenados',event.leaderCount);
- add('Origen',cell(event.from));add('Destino registrado',cell(event.to));
+ add('Origen',cell(event.from));
+ const lastMarsh=Array.isArray(event.marshChecks)?event.marshChecks.at(-1):null;
+ const stoppedByMarsh=lastMarsh&&(lastMarsh.unitEliminated||lastMarsh.leaderEliminated&&(!lastMarsh.unitId||side(event.victory?.winner)));
+ if(event.to)add(stoppedByMarsh?'Último hexágono alcanzado':'Destino registrado',cell(stoppedByMarsh?lastMarsh.cell:event.to));
+ if(kind==='SECTION_MOVEMENT_REOPENED_LAB')addLoss('Rectifica la acción',event.revisedRevision);
+ if(corrected)details.push('Movimiento rectificado posteriormente; ya no está vigente');
  if(event.plannedPath)add('Ruta solicitada',route(event.plannedPath));
  const staged=kind.endsWith('_STAGED_LAB')&&kind!=='SECTION_ORDERS_STAGED_LAB';
  const path=event.path??event.retreat?.path??event.unitEvasion?.path;
- const lastMarsh=Array.isArray(event.marshChecks)?event.marshChecks.at(-1):null;
  if(path&&!event.escape){
-  const cut=lastMarsh&&(lastMarsh.unitEliminated||lastMarsh.leaderEliminated&&(!lastMarsh.unitId||event.victory?.winner));
-  const index=cut?path.findIndex(c=>cell(c)===cell(lastMarsh.cell)):-1;
+  const index=stoppedByMarsh?path.findIndex(c=>cell(c)===cell(lastMarsh.cell)):-1;
   if(index>=0&&index<path.length-1){
    add('Ruta solicitada',route(path));add('Ruta hasta la última comprobación',route(path.slice(0,index+1)));
   }else add(staged||kind==='SECTION_UNIT_EVADE_CHOSEN_LAB'||event.unitEvasion?.applied===false&&!lastMarsh?'Ruta elegida':'Ruta',route(path));
@@ -104,7 +111,8 @@ function describe(event){
  if(event.risk){
   add('Hexágono de riesgo',cell(event.risk.cell));
   add('Unidad en riesgo',id(event.risk.unitId));add('Líder en riesgo',id(event.risk.leaderId));
-  addLoss('Dados requeridos',event.risk.count);
+  addLoss('Paso de evasión',event.risk.step);
+  addLoss('Dados requeridos',event.risk.count??event.risk.diceCount);
  }
  add('Lanzador',kind==='SECTION_ELEPHANT_RAMPAGE_ROLL_LAB'?null:side(event.roller));
  addDice('Dados',event.roll?.results??event.faces??event.results,event.roll?.source??event.source);
@@ -116,10 +124,10 @@ function describe(event){
  if(Object.hasOwn(reviewLabels,event.review))add('Revisión',reviewLabels[event.review]);
  else if(typeof event.accepted==='boolean')add('Decisión',event.withdrawn?'Retirada':event.accepted?'Aceptada':'Rechazada');
  if(event.mode==='PHYSICAL'||event.mode==='DIGITAL')add('Modalidad',event.mode==='PHYSICAL'?'Física':'Digital');
- addLoss('Banderas ignoradas',event.ignored);addLoss('Banderas restantes',event.remaining);
+ addLoss('Banderas ignoradas',event.ignored??event.morale?.ignored);addLoss('Banderas restantes',event.remaining??event.morale?.remaining);
  if(typeof event.evading==='boolean')details.push(event.evading?'Evasión elegida':'La unidad permanece');
  if(typeof event.ignored==='boolean')details.push(event.ignored?'Impacto rojo ignorado':'Impacto rojo aceptado');
- addLoss('Bloques perdidos',event.blocksApplied??event.blocksLost);addLoss('Bloques restantes',event.blocksRemaining);
+ addLoss(kind==='SECTION_ELEPHANT_RAMPAGE_ROLL_LAB'&&!event.victory?.winner?'Bloques previstos por estampida':'Bloques perdidos',event.blocksApplied??event.blocksLost);addLoss('Bloques restantes',event.blocksRemaining);
  if(event.unitEliminated)details.push('Unidad eliminada');
  if(event.leaderEliminated)details.push('Líder eliminado');
  if(event.outcome==='ARCHIVED_WITHOUT_EFFECTS')details.push('Archivado sin aplicar efectos');
@@ -156,13 +164,15 @@ function describe(event){
 }
 
 export function projectPublicSectionHistory(rows){
- const items=rows.slice(-SECTION_PUBLIC_HISTORY_LIMIT).map(row=>{
+ const events=rows.slice(-SECTION_PUBLIC_HISTORY_LIMIT).map(row=>{
   // The bridge already compares these exact bytes with deterministic replay.
   // Fail closed on any mismatch rather than falling back to an internal object.
   const event=JSON.parse(row.payload);
   if(row.visibility!=='public'||event.visibility!=='public'||event.sequence!==row.sequence||
     !Number.isSafeInteger(row.sequence)||row.sequence<1||typeof event.kind!=='string')throw new Error('INVALID_SECTION_PUBLIC_HISTORY');
-  return describe(event);
+  return event;
  });
+ const corrected=new Set(events.filter(e=>e.kind==='SECTION_MOVEMENT_REOPENED_LAB').map(e=>e.revisedRevision));
+ const items=events.map(event=>describe(event,corrected.has(event.sequence)&&['SECTION_FOOT_PATH_APPLIED_LAB','SECTION_MOUNTED_PATH_APPLIED_LAB','SECTION_LEADER_PATH_APPLIED_LAB'].includes(event.kind)));
  return {total:rows.length,firstSequence:items[0]?.sequence??null,items};
 }

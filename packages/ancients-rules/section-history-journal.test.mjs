@@ -3099,6 +3099,7 @@ test('V51 public history is bounded, explicit, readable and does not expose priv
  assert.match(retreat.details.join(' '),/victoria del bando A/);
  assert.match(review.details.join(' '),/Rechazada/);
  assert.match(escape.details.join(' '),/Paso de interrupción: 1/);
+ assert.ok(escape.details.includes('Ruta de evasión hasta la baja: (2,3)'));
  assert.deepEqual(unknown,{sequence:6,side:'A',title:'Acción registrada',details:[]});
  assert.doesNotMatch(JSON.stringify(history),/PRIVATE_/);
  assert.deepEqual(projectPublicSectionHistory([]),{total:0,firstSequence:null,items:[]});
@@ -3108,6 +3109,20 @@ test('V51 public history is bounded, explicit, readable and does not expose priv
  assert.throws(()=>projectPublicSectionHistory([{...rows[0],visibility:'private'}]),/INVALID_SECTION_PUBLIC_HISTORY/);
  assert.throws(()=>projectPublicSectionHistory([{...rows[0],sequence:2}]),/INVALID_SECTION_PUBLIC_HISTORY/);
  assert.throws(()=>projectPublicSectionHistory([row(1,{kind:'SECTION_CARD_PLAYED_LAB',visibility:'private'})]),/INVALID_SECTION_PUBLIC_HISTORY/);
+ const corrected=projectPublicSectionHistory([
+  row(1,{kind:'SECTION_FOOT_PATH_APPLIED_LAB',side:'A',unitId:'A1',path:[{col:2,row:4}],to:{col:2,row:4}}),
+  row(2,{kind:'SECTION_MOVEMENT_REOPENED_LAB',side:'A',revisedRevision:1}),
+  row(3,{kind:'SECTION_ELEPHANT_RAMPAGE_ROLL_LAB',side:'B',roller:'A',unitId:'B1',blocksLost:1,results:['LIGHT','FLAG']}),
+  row(4,{kind:'SECTION_RETREAT_APPLIED_LAB',side:'B',targetId:'B1',retreat:{path:[{col:3,row:2},{col:3,row:1},{col:3,row:0}]},
+   marshChecks:[{unitId:'B1',cell:{col:3,row:1},face:'LIGHT',blocksLost:1,unitEliminated:true}],
+   leaderEvasion:{leaderId:'L1',path:[{col:2,row:1},{col:2,row:0}],escape:{eliminated:true,rolls:[{step:1,results:['LEADER'],eliminated:true}]}},morale:{ignored:1,remaining:2}})
+ ]).items;
+ assert.ok(corrected[0].details.some(x=>x.includes('ya no está vigente')));
+ assert.ok(corrected[1].details.includes('Rectifica la acción: 1'));
+ assert.ok(corrected[2].details.includes('Bloques previstos por estampida: 1'));
+ assert.ok(corrected[3].details.includes('Ruta hasta la última comprobación: (4,3) → (4,2)'));
+ assert.ok(corrected[3].details.includes('Ruta de evasión hasta la baja: (3,2)'));
+ assert.ok(corrected[3].details.includes('Banderas ignoradas: 1'));
 });
 
 test('V52 long marsh retreat completes and allows turn end without the old ten-check limit',()=>{
