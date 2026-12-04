@@ -92,11 +92,11 @@ function describe(event){
  const path=event.path??event.retreat?.path??event.unitEvasion?.path;
  const lastMarsh=Array.isArray(event.marshChecks)?event.marshChecks.at(-1):null;
  if(path&&!event.escape){
-  const cut=lastMarsh&&(lastMarsh.unitEliminated||event.victory?.winner||!lastMarsh.unitId&&lastMarsh.leaderEliminated);
+  const cut=lastMarsh&&(lastMarsh.unitEliminated||lastMarsh.leaderEliminated&&(!lastMarsh.unitId||event.victory?.winner));
   const index=cut?path.findIndex(c=>cell(c)===cell(lastMarsh.cell)):-1;
   if(index>=0&&index<path.length-1){
    add('Ruta solicitada',route(path));add('Ruta hasta la última comprobación',route(path.slice(0,index+1)));
-  }else add(staged||kind==='SECTION_UNIT_EVADE_CHOSEN_LAB'?'Ruta elegida':'Ruta',route(path));
+  }else add(staged||kind==='SECTION_UNIT_EVADE_CHOSEN_LAB'||event.unitEvasion?.applied===false&&!lastMarsh?'Ruta elegida':'Ruta',route(path));
  }
  if(event.interrupted)details.push('Movimiento interrumpido');
  if(event.marshReview||event.escapeReview)details.push('Última comprobación física aceptada');
@@ -122,7 +122,17 @@ function describe(event){
  if(event.unitEliminated)details.push('Unidad eliminada');
  if(event.leaderEliminated)details.push('Líder eliminado');
  if(event.outcome==='ARCHIVED_WITHOUT_EFFECTS')details.push('Archivado sin aplicar efectos');
- if(event.retreat){addLoss('Pasos de retirada no cumplidos',event.retreat.missing);}
+ if(event.retreat||kind==='SECTION_RETREAT_STAGED_LAB'||kind==='SECTION_ELEPHANT_RETREAT_STAGED_LAB'){
+  const retreat=event.retreat??event;
+  addLoss('Pasos de retirada no cumplidos',retreat.missing);
+  for(const loss of Array.isArray(retreat.blockingLosses)?retreat.blockingLosses:[]){
+   addLoss('Pérdida prevista por bloqueo ('+(id(loss.unitId)??id(loss.leaderId)??'pieza')+')',loss.blocksLost);
+  }
+ }
+ addLoss('Dados de líder pendientes',event.leaderDiceCount);
+ if(kind==='SCENARIO_UNIT_EXITED')addLoss('Medallas por salida',event.banners);
+ if(event.drewCard===true)details.push('Carta robada (identidad privada)');
+ if(event.deckRecycled===true)details.push('Mazo reciclado');
  for(const c of Array.isArray(event.marshChecks)?event.marshChecks:[]){
   addDice('Marisma '+(id(c.unitId)??id(c.leaderId)??'')+' '+(cell(c.cell)??''),[c.face],c.source);
   if(c.blocksLost)addLoss('Bloques perdidos en marisma',c.blocksLost);
@@ -136,7 +146,7 @@ function describe(event){
   if(check.leaderEliminated)details.push('Líder eliminado en retirada bloqueada');
  }
  if(kind==='SECTION_ELEPHANT_RAMPAGE_ROLL_LAB'||staged)details.push('Consecuencias pendientes de consolidación, salvo victoria indicada');
- if(event.objectivesCaptured?.length)add('Objetivos conquistados',event.objectivesCaptured.map(id).filter(Boolean).join(', '));
+ if(Array.isArray(event.objectivesCaptured)&&event.objectivesCaptured.length)add('Objetivos conquistados',event.objectivesCaptured.map(id).filter(Boolean).join(', '));
  const banners=event.victory?.banners??event.banners;
  if(count(banners?.A)!==null&&count(banners?.B)!==null)add('Medallas','A '+banners.A+' · B '+banners.B);
  if(event.victory?.winner==='DRAW')details.push('Partida terminada: empate');

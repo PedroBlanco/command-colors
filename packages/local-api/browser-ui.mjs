@@ -580,10 +580,14 @@ function ancientsEscapeRouteLabel(option){
     (option.risks?.length?' · riesgos: '+option.risks.map(r=>ancientsEscapeRiskName(r)+' ('+r.diceCount+(r.diceCount===1?' dado)':' dados)')).join('; '):'');
 }
 
+let ancientsHistoryScope='';
 function renderAncientsHistory(state){
-  const history=state?.status==='LAB_ONLY'?state.publicHistory:null;
+  const history=state?.status==='LAB_ONLY'&&Array.isArray(state.publicHistory?.items)?state.publicHistory:null;
   const panel=el('ancients-history'),list=el('ancients-history-items');
   panel.hidden=!history;
+  const scope=history?[state.matchId,state.you,state.revision].join(':'):'';
+  if(history&&ancientsHistoryScope===scope)return;
+  ancientsHistoryScope=scope;
   list.replaceChildren();
   el('ancients-history-summary').textContent=!history?'':history.total===0?'Todavía no hay acciones registradas.':
     'Últimas '+history.items.length+' de '+history.total+' acciones públicas · revisiones '+history.firstSequence+'–'+history.total+'.';
