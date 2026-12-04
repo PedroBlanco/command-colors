@@ -961,7 +961,7 @@ export function applySectionHistoryLabCommand(state,command={}){
   return reduceSectionHistoryLabCommand(state,command);
 }
 function reduceSectionHistoryLabCommand(state,command,marshFaces=undefined,previewOnly=false){
-  const physical=marshMoveMode(state)&&marshActionAllowed(state,command.type),prefix=marshFaces??[];
+  const physical=marshMoveMode(state)&&marshActionAllowed(state,command?.type),prefix=marshFaces??[];
   let used=0;
   const physicalDraw=physical?(count,risk)=>{
     if(used===prefix.length){
