@@ -3109,3 +3109,75 @@ test('V51 public history is bounded, explicit, readable and does not expose priv
  assert.throws(()=>projectPublicSectionHistory([{...rows[0],sequence:2}]),/INVALID_SECTION_PUBLIC_HISTORY/);
  assert.throws(()=>projectPublicSectionHistory([row(1,{kind:'SECTION_CARD_PLAYED_LAB',visibility:'private'})]),/INVALID_SECTION_PUBLIC_HISTORY/);
 });
+
+test('V52 long marsh retreat completes and allows turn end without the old ten-check limit',()=>{
+ const c=physicalBlockerSetup();Object.assign(c,{enablePhysicalEscapeDiceLab:true,enablePhysicalMarshMoveDiceLab:true,enablePhysicalMarshCombatDiceLab:true,enableResolutionSafetyLab:true});
+ c.board.units[0].row=7;c.board.units[1].col=3;c.board.units[1].row=7;
+ c.movementUnitTypes.a1='HEAVY_INFANTRY';c.movementUnitTypes.b1='LIGHT_CAVALRY';
+ // Force the zigzag rearward route on the historical odd-q board.
+ const path=Array.from({length:12},(_,i)=>({col:i%2===0?4:3,row:7-Math.ceil(i/2)}));
+ const corridor=new Set(path.map(c=>c.col+','+c.row));
+ c.movementTerrain=Array.from({length:117},(_,i)=>({col:Math.floor(i/9),row:i%9})).filter(c=>c.row<=7&&
+  !(c.row===7&&[2,3].includes(c.col))).map(c=>({...c,kind:corridor.has(c.col+','+c.row)?'MARSH':'RIVER'}));
+ const initial=init(c);let s=initial;const log=[];
+ const run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),r=apply(s,command);assert.equal(r.accepted,true,type+': '+r.code);log.push(command);s=r.nextState;return r.publicEvent;};
+ assert.equal(s.diceLab.version,50);
+ run('PROPOSE_SECTION_DICE_MODE_LAB',{mode:'PHYSICAL'});run('REVIEW_SECTION_DICE_MODE_LAB',{accept:true},'B');
+ run('PLAY_SECTION_CARD',{cardInstanceId:s.hands.A[0].instanceId});run('ASSIGN_SECTION_ORDERS',{unitIds:['a1'],leaderIds:[]});
+ assert.deepEqual(project(s,'A').phaseActions,{canEndTurn:true,canFinishMovement:true});
+ assert.deepEqual(project(s,'B').phaseActions,{canEndTurn:false,canFinishMovement:false});
+ run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_CLOSE_LAB',{attackerId:'a1',targetId:'b1'});
+ assert.deepEqual(project(s,'A').phaseActions,{canEndTurn:false,canFinishMovement:false});
+ run('DECLINE_SECTION_FIRST_STRIKE_LAB',{},'B');
+ if(s.combatLab.plan.evadePath===null)run('CHOOSE_SECTION_UNIT_EVADE_LAB',{path:[]},'B');
+ run('DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:['FLAG','FLAG','FLAG','MEDIUM','MEDIUM']});
+ run('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true},'B');
+ const route=project(s,'B').diceLab.retreat.options.find(o=>o.path.length===12&&o.blocksLost===0);
+ assert.ok(route);assert.deepEqual(route.path,path);
+ const board=structuredClone(s.board);
+ run('RETREAT_SECTION_UNIT_LAB',{path:route.path},'B');
+ for(let i=0;i<12;i++){
+  assert.equal(s.diceLab.marshMovePhysical.accepted.length,i);
+  assert.deepEqual(project(s,'A').phaseActions,{canEndTurn:false,canFinishMovement:false});
+  assert.equal(apply(s,cmd('END_EXPERIMENTAL_TURN',s.revision)).code,'MARSH_MOVE_PHYSICAL_DECISION_PENDING');
+  assert.deepEqual(s.board,board);
+  run('DECLARE_SECTION_MARSH_PHYSICAL_LAB',{faces:['FLAG']});
+  run('REVIEW_SECTION_MARSH_PHYSICAL_LAB',{accept:true},'B');
+ }
+ assert.equal(s.diceLab.marshLast.length,12);assert.equal(s.diceLab.marshMovePhysical,null);
+ assert.equal(s.diceLab.blocks.b1,3);
+ assert.deepEqual(s.board.units.find(u=>u.id==='b1'),{id:'b1',side:'B',...path.at(-1)});
+ if(s.diceLab.last.momentum?.pending)run('CHOOSE_SECTION_MOMENTUM_LAB',{path:[]});
+ assert.deepEqual(project(s,'A').phaseActions,{canEndTurn:true,canFinishMovement:false});
+ run('END_EXPERIMENTAL_TURN');assert.equal(s.turn,'B');assert.equal(validate(s),true);assert.deepEqual(replay(initial,log),s);
+});
+
+test('V52 decisive elephant blocker loss stops further casualties; V49 replay unchanged',()=>{
+ for(const safety of [false,true]){
+  const c=physicalBlockerSetup();Object.assign(c,{enablePhysicalEscapeDiceLab:true,enablePhysicalMarshMoveDiceLab:true,enablePhysicalMarshCombatDiceLab:true,enableResolutionSafetyLab:safety,victoryTargets:{A:1,B:9}});
+  c.movementUnitTypes.b1='ELEPHANT';
+  c.board.units.push({id:'bBlock',side:'B',col:5,row:3},{id:'aBlock',side:'A',col:4,row:3},{id:'third',side:'A',col:3,row:3});
+  Object.assign(c.movementUnitTypes,{bBlock:'HEAVY_INFANTRY',aBlock:'HEAVY_INFANTRY',third:'HEAVY_INFANTRY'});
+  const initial=init(c);for(const id of ['bBlock','aBlock','third'])initial.diceLab.blocks[id]=1;
+  let s=initial;const log=[];
+  const run=(type,fields={},actor='A')=>{const command=cmd(type,s.revision,{actor,...fields}),r=apply(s,command);assert.equal(r.accepted,true,type+': '+r.code);log.push(command);s=r.nextState;return r.publicEvent;};
+  run('PROPOSE_SECTION_DICE_MODE_LAB',{mode:'PHYSICAL'});run('REVIEW_SECTION_DICE_MODE_LAB',{accept:true},'B');
+  run('PLAY_SECTION_CARD',{cardInstanceId:s.hands.A[0].instanceId});run('ASSIGN_SECTION_ORDERS',{unitIds:['a1'],leaderIds:[]});
+  run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_RANGED_LAB',{attackerId:'a1',targetId:'b1'});
+  run('DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:['FLAG','SWORDS']});run('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true},'B');
+  for(const item of project(s,'A').diceLab.rampage.remaining){
+   run('DECLARE_SECTION_RAMPAGE_PHYSICAL_LAB',{unitId:item.unitId,faces:['FLAG','SWORDS']},item.rollBy);
+   run('REVIEW_SECTION_RAMPAGE_PHYSICAL_LAB',{accept:true},item.rollBy==='A'?'B':'A');
+  }
+  const route=project(s,'B').diceLab.retreat.options.find(o=>o.path.length===0);assert.equal(route.blockingLosses.length,3);
+  assert.equal(route.blockingLosses[0].unitId,'bBlock');
+  run('RETREAT_SECTION_UNIT_LAB',{path:route.path},'B');
+  assert.equal(s.diceLab.version,safety?50:49);
+  assert.equal(project(s,'A').diceLab.victory.winner,'A');
+  assert.deepEqual(s.diceLab.casualties.map(c=>c.id),safety?['bBlock']:route.blockingLosses.map(l=>l.unitId));
+  assert.equal(s.diceLab.blocks.aBlock,safety?1:undefined);assert.equal(s.diceLab.blocks.third,safety?1:undefined);
+  assert.deepEqual(project(s,'A').phaseActions,{canEndTurn:false,canFinishMovement:false});
+  assert.equal(apply(s,cmd('END_EXPERIMENTAL_TURN',s.revision)).code,'MATCH_FINISHED');
+  assert.equal(validate(s),true);assert.deepEqual(replay(initial,log),s);
+ }
+});
