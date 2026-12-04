@@ -580,6 +580,24 @@ function ancientsEscapeRouteLabel(option){
     (option.risks?.length?' · riesgos: '+option.risks.map(r=>ancientsEscapeRiskName(r)+' ('+r.diceCount+(r.diceCount===1?' dado)':' dados)')).join('; '):'');
 }
 
+function renderAncientsHistory(state){
+  const history=state?.status==='LAB_ONLY'?state.publicHistory:null;
+  const panel=el('ancients-history'),list=el('ancients-history-list');
+  panel.hidden=!history;
+  list.replaceChildren();
+  if(!history){panel.open=false;el('ancients-history-count').textContent='';return;}
+  const entries=Array.isArray(history.entries)?history.entries:[];
+  el('ancients-history-count').textContent=entries.length
+    ?'Últimas '+entries.length+' de '+history.total+' acciones, de más reciente a más antigua.'
+    :'Todavía no hay acciones registradas.';
+  for(const entry of entries){
+    const item=document.createElement('li');
+    const card=entry.card?' · '+ancientsCardName(entry.card)+(entry.effectiveCard?' (como '+ancientsCardName(entry.effectiveCard)+')':''):'';
+    item.textContent='#'+entry.sequence+(entry.side?' · Bando '+entry.side:'')+' · '+entry.title+card+
+      (entry.details?.length?'\n'+entry.details.join('\n'):'');
+    list.appendChild(item);
+  }
+}
 function renderAncients() {
   const lab=cached?.status==='LAB_ONLY';
   const ready=lobbyStatus==='READY'&&Boolean(cached?.matchId);
@@ -596,6 +614,7 @@ function renderAncients() {
   el('ancients-refresh').disabled=!ready;
   el('ancients-controls').hidden=!lab;
   renderAncientsFinal(lab?cached:{});
+  renderAncientsHistory(lab?cached:null);
   if(!lab){
     ancientsDraft=null;ancientsDraftScope=null;ancientsRetry=null;
     el('ancients-ranged-choice').replaceChildren();

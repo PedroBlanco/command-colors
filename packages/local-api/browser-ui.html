@@ -39,6 +39,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f1;border-radius
 #ancients-final{border-color:#53756e;margin:12px 0;background:#f4f8f6}
 #ancients-final h3{margin-top:0}
 #ancients-final li{margin:8px 0}
+#ancients-history{margin:12px 0;border:1px solid #cbd8d3;border-radius:8px;padding:8px 12px}
+#ancients-history-list{max-height:420px;overflow:auto;list-style:none;padding:0;margin:6px 0}
+#ancients-history-list li{white-space:pre-line;overflow-wrap:anywhere;border-bottom:1px solid #cbd8d3;padding:8px 0;font-size:.9rem}
 #ancients-hand{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));gap:8px;margin:8px 0}
 #ancients-hand-count{font-size:.88rem;color:#405951;margin-bottom:4px}
 .ancients-hand-card{white-space:pre-line;text-align:left;overflow-wrap:anywhere;min-height:86px;margin:0;padding:10px;border-width:2px;border-top-width:7px;line-height:1.35;font-size:.92rem;background:#fff}
@@ -314,6 +317,8 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 </section>
 <button id="ancients-end" disabled>Terminar turno del laboratorio</button>
 </div>
+<details id="ancients-history" hidden><summary>Historial público de partida</summary>
+<p id="ancients-history-count"></p><ol id="ancients-history-list" aria-label="Acciones públicas de la partida"></ol></details>
 </details></section>
 </div>
 </main>
