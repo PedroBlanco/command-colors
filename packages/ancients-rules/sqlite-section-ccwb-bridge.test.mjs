@@ -37,7 +37,7 @@ function fixture(fn){
   const atomic=work=>{db.exec('BEGIN IMMEDIATE');try{const r=work();db.exec('COMMIT');return r;}catch(e){db.exec('ROLLBACK');throw e;}};
   const getRow=id=>db.prepare('SELECT * FROM matches WHERE id=?').get(id);
   const bridge=create({db,matchId:MATCH,getRow,atomic});
-  const ctx={db,bridge,getRow,close:()=>db.close()};clients.push(ctx);return ctx;
+  const ctx={db,bridge,getRow,atomic,close:()=>db.close()};clients.push(ctx);return ctx;
  };
  try{
   const root=connect();
@@ -327,4 +327,320 @@ test('CCWB: staged movement screen reads private persisted orders without mutati
  assert.deepEqual(root.db.prepare('SELECT * FROM game_commands ORDER BY committed_revision').all(),commandsBefore);
  assert.equal(root.bridge.view('A').revision,2);
  assert.equal(root.bridge.view('B').revision,2);
+}));
+
+const footSetup=()=>{
+ const c=setup();
+ c.sectorCells=Object.fromEntries(Array.from({length:117},(_,i)=>{
+  const col=Math.floor(i/9),row=i%9;
+  return [col+','+row,[col<4?'LEFT':col>8?'RIGHT':'CENTER']];
+ }));
+ c.movementUnitTypes={unitA:'LIGHT_INFANTRY',unitB:'HEAVY_INFANTRY'};
+ return c;
+};
+
+test('CCWB: committed LAB foot path atomically updates board, event, key and full replay',()=>fixture(({root,connect})=>{
+ assert.equal(root.bridge.initialize('A',footSetup()).code,'SECTION_LAB_INITIALIZED');
+ play(root);order(root);
+ const move=req('MOVE_SECTION_FOOT_PATH_V2',2,{unitId:'unitA',
+  path:[{col:3,row:4},{col:4,row:4}]},'foot_move_lab_0001');
+ const applied=root.bridge.dispatch(move);
+ assert.equal(applied.code,'SECTION_LAB_APPLIED');
+ assert.equal(applied.movementAppliedInLab,true);
+ assert.equal(applied.officialMovementAuthorized,false);
+ assert.equal(applied.view.revision,3);
+ assert.deepEqual(applied.view.movedUnitIds,['unitA']);
+ assert.equal(applied.view.board.find(u=>u.id==='unitA').col,4);
+ const third=root.db.prepare('SELECT visibility,payload FROM game_events WHERE match_id=? AND sequence=3').get(MATCH);
+ assert.equal(third.visibility,'public');
+ const event=JSON.parse(third.payload);
+ assert.equal(event.kind,'SECTION_FOOT_PATH_APPLIED_LAB');
+ assert.equal(event.unitId,'unitA');
+ assert.equal(Object.hasOwn(event,'unitTypes'),false);
+ assert.equal(JSON.stringify(event).includes('card_'),false);
+ assert.equal(root.db.prepare('SELECT COUNT(*) n FROM game_commands WHERE match_id=?').get(MATCH).n,3);
+ const other=connect();
+ assert.equal(other.bridge.view('B').board.find(u=>u.id==='unitA').col,4);
+ assert.equal(other.bridge.dispatch(move).code,'ALREADY_APPLIED');
+ assert.equal(other.bridge.dispatch({...move,path:[{col:3,row:4}]}).code,'IDEMPOTENCY_KEY_REUSED');
+ assert.equal(other.bridge.dispatch(req('MOVE_SECTION_FOOT_PATH_V2',2,{
+  unitId:'unitA',path:[{col:3,row:4}]
+ },'foot_move_lab_0002')).code,'STALE_REVISION');
+ assert.equal(root.getRow(MATCH).game_revision,3);
+ assert.equal(root.db.prepare('SELECT COUNT(*) n FROM game_events WHERE match_id=?').get(MATCH).n,3);
+}));
+
+test('CCWB: a rejected laboratory movement writes no event or command',()=>fixture(({root})=>{
+ root.bridge.initialize('A',footSetup());play(root);order(root);
+ const before=root.getRow(MATCH).private_state;
+ const rejected=root.bridge.dispatch(req('MOVE_SECTION_FOOT_PATH_V2',2,{
+  unitId:'unitB',path:[{col:9,row:4}]
+ },'foot_move_lab_0003'));
+ assert.equal(rejected.status,409);
+ assert.equal(root.getRow(MATCH).game_revision,2);
+ assert.equal(root.getRow(MATCH).private_state,before);
+ assert.equal(root.db.prepare('SELECT COUNT(*) n FROM game_events WHERE match_id=?').get(MATCH).n,2);
+ assert.equal(root.db.prepare('SELECT COUNT(*) n FROM game_commands WHERE match_id=?').get(MATCH).n,2);
+}));
+
+test('CCWB: server-owned forest blocks through-movement without any SQLite write',()=>fixture(({root,connect})=>{
+ const c=footSetup();
+ c.movementTerrain=[{col:3,row:4,kind:'FOREST'}];
+ assert.equal(root.bridge.initialize('A',c).code,'SECTION_LAB_INITIALIZED');
+ play(root);order(root);
+ const before=root.getRow(MATCH);
+ const forbidden=root.bridge.dispatch(req('MOVE_SECTION_FOOT_PATH_V2',2,{
+  unitId:'unitA',path:[{col:3,row:4},{col:4,row:4}]
+ },'foot_forest_long_0001'));
+ assert.equal(forbidden.code,'MUST_STOP_ON_FOREST_ENTRY');
+ assert.equal(root.getRow(MATCH).private_state,before.private_state);
+ assert.equal(root.getRow(MATCH).game_revision,2);
+ assert.equal(root.db.prepare('SELECT COUNT(*) n FROM game_events WHERE match_id=?').get(MATCH).n,2);
+ const accepted=root.bridge.dispatch(req('MOVE_SECTION_FOOT_PATH_V2',2,{
+  unitId:'unitA',path:[{col:3,row:4}]
+ },'foot_forest_stop_0001'));
+ assert.equal(accepted.code,'SECTION_LAB_APPLIED');
+ assert.equal(accepted.view.board.find(u=>u.id==='unitA').col,3);
+ assert.equal(accepted.view.terrain[0].kind,'FOREST');
+ const second=connect().bridge.view('B');
+ assert.equal(second.board.find(u=>u.id==='unitA').col,3);
+ const last=root.db.prepare('SELECT payload FROM game_events WHERE match_id=? AND sequence=3').get(MATCH);
+ assert.equal(JSON.parse(last.payload).destinationTerrain,'FOREST');
+}));
+
+test('CCWB: mounted path writes one replayable SQLite event, revision and command',()=>fixture(({root,connect})=>{
+ const c=footSetup();c.movementUnitTypes.unitA='LIGHT_CAVALRY';
+ root.bridge.initialize('A',c);play(root);order(root);
+ const move=req('MOVE_SECTION_MOUNTED_PATH_V1',2,{unitId:'unitA',
+  path:[{col:3,row:4},{col:4,row:4},{col:5,row:4},{col:6,row:4}]
+ },'mounted_path_lab_001');
+ const r=root.bridge.dispatch(move);
+ assert.equal(r.code,'SECTION_LAB_APPLIED');
+ assert.equal(r.movementAppliedInLab,true);
+ assert.equal(r.officialMovementAuthorized,false);
+ assert.equal(r.view.board.find(u=>u.id==='unitA').col,6);
+ assert.deepEqual(r.view.movedUnitIds,['unitA']);
+ assert.equal(root.getRow(MATCH).game_revision,3);
+ assert.equal(root.db.prepare('SELECT COUNT(*) n FROM game_events WHERE match_id=?').get(MATCH).n,3);
+ assert.equal(root.db.prepare('SELECT COUNT(*) n FROM game_commands WHERE match_id=?').get(MATCH).n,3);
+ const event=JSON.parse(root.db.prepare('SELECT payload FROM game_events WHERE match_id=? AND sequence=3')
+  .get(MATCH).payload);
+ assert.equal(event.kind,'SECTION_MOUNTED_PATH_APPLIED_LAB');
+ assert.equal(event.unitId,'unitA');
+ assert.equal(event.battleAfterMovement,'POSSIBLE');
+ const reopened=connect();
+ assert.equal(reopened.bridge.view('B').board.find(u=>u.id==='unitA').col,6);
+ assert.equal(reopened.bridge.dispatch(move).code,'ALREADY_APPLIED');
+ assert.equal(reopened.bridge.dispatch({...move,path:[{col:3,row:4}]}).code,'IDEMPOTENCY_KEY_REUSED');
+ assert.equal(reopened.bridge.dispatch(req('MOVE_SECTION_MOUNTED_PATH_V1',2,{
+  unitId:'unitA',path:[{col:3,row:4}]
+ },'mounted_path_lab_002')).code,'STALE_REVISION');
+}));
+
+test('CCWB: mounted terrain rejection preserves all persisted rows',()=>fixture(({root})=>{
+ const c=footSetup();
+ c.movementUnitTypes.unitA='LIGHT_CAVALRY';
+ c.movementTerrain=[{col:3,row:4,kind:'FOREST'}];
+ root.bridge.initialize('A',c);play(root);order(root);
+ const before=root.getRow(MATCH).private_state;
+ const rejected=root.bridge.dispatch(req('MOVE_SECTION_MOUNTED_PATH_V1',2,{
+  unitId:'unitA',path:[{col:3,row:4},{col:4,row:4}]
+ },'mounted_path_lab_003'));
+ assert.equal(rejected.code,'MUST_STOP_ON_FOREST_ENTRY');
+ assert.equal(root.getRow(MATCH).private_state,before);
+ assert.equal(root.getRow(MATCH).game_revision,2);
+ assert.equal(root.db.prepare('SELECT COUNT(*) n FROM game_events WHERE match_id=?').get(MATCH).n,2);
+ assert.equal(root.db.prepare('SELECT COUNT(*) n FROM game_commands WHERE match_id=?').get(MATCH).n,2);
+}));
+
+test('CCWB: ordered leader move persists atomically and binds idempotent retry',()=>fixture(({root,connect})=>{
+ const c=footSetup();
+ c.enableLeaderLab=true;
+ c.board.leaders=[{id:'leaderA',side:'A',col:2,row:4}];
+ assert.equal(root.bridge.initialize('A',c).code,'SECTION_LAB_INITIALIZED');
+ play(root);
+ const orderRequest=req('ASSIGN_SECTION_ORDERS',1,{
+  unitIds:['unitA'],leaderIds:['leaderA']
+ },'section_leader_order_0001');
+ assert.equal(root.bridge.dispatch(orderRequest).code,'SECTION_LAB_APPLIED');
+ const command=req('MOVE_SECTION_LEADER_PATH_V1',2,{
+  leaderId:'leaderA',path:[{col:2,row:3}]
+ },'section_leader_move_0001');
+ const applied=root.bridge.dispatch(command);
+ assert.equal(applied.code,'SECTION_LAB_APPLIED');
+ assert.equal(applied.movementAppliedInLab,true);
+ assert.deepEqual(applied.view.movedLeaderIds,['leaderA']);
+ assert.equal(applied.view.leaders[0].row,3);
+ const saved=root.db.prepare('SELECT visibility,payload FROM game_events WHERE match_id=? AND sequence=3')
+  .get(MATCH);
+ assert.equal(saved.visibility,'public');
+ assert.equal(JSON.parse(saved.payload).kind,'SECTION_LEADER_PATH_APPLIED_LAB');
+ assert.equal(JSON.stringify(saved).includes('card_'),false);
+ const next=connect();
+ assert.equal(next.bridge.view('B').leaders[0].row,3);
+ assert.equal(next.bridge.dispatch(command).code,'ALREADY_APPLIED');
+ assert.equal(next.bridge.dispatch({...command,path:[{col:3,row:3}]}).code,'IDEMPOTENCY_KEY_REUSED');
+ assert.equal(next.bridge.dispatch(req('MOVE_SECTION_LEADER_PATH_V1',3,{
+  leaderId:'leaderA',path:[{col:3,row:3}]
+ },'section_leader_move_0002')).code,'LEADER_ALREADY_MOVED');
+ assert.equal(root.db.prepare('SELECT COUNT(*) n FROM game_events WHERE match_id=?').get(MATCH).n,3);
+}));
+
+test('CCWB: ranged preparation is replayable, server-derived and idempotent',()=>fixture(({root,connect})=>{
+ const c=footSetup();
+ c.enableCombatLab=true;c.board.units[1].col=4;
+ assert.equal(root.bridge.initialize('A',c).code,'SECTION_LAB_INITIALIZED');
+ play(root);order(root);
+ const close=req('FINISH_SECTION_MOVEMENT_LAB',2,{},'section_close_move_001');
+ assert.equal(root.bridge.dispatch(close).code,'SECTION_LAB_APPLIED');
+ assert.deepEqual(root.bridge.view('B').combatLab.candidates,[]);
+ const attack=req('PREPARE_SECTION_RANGED_LAB',3,{
+  attackerId:'unitA',targetId:'unitB'
+ },'section_prepare_shot_001');
+ assert.equal(root.bridge.dispatch({...attack,diceCount:99}).status,400);
+ const before=root.getRow(MATCH);
+ assert.equal(before.game_revision,3);
+ const applied=root.bridge.dispatch(attack);
+ assert.equal(applied.code,'SECTION_LAB_APPLIED');
+ assert.equal(applied.combatResolved,false);
+ assert.equal(applied.view.combatLab.plan.diceCount,2);
+ const second=connect();
+ assert.equal(second.bridge.view('B').combatLab.plan.diceCount,2);
+ assert.equal(second.bridge.dispatch(attack).code,'ALREADY_APPLIED');
+ assert.equal(second.bridge.dispatch({...attack,targetId:'unitA'}).code,'IDEMPOTENCY_KEY_REUSED');
+ assert.equal(second.bridge.dispatch(req('END_EXPERIMENTAL_TURN',4)).code,'COMBAT_PLAN_PENDING');
+ const event=root.db.prepare('SELECT payload FROM game_events WHERE match_id=? AND sequence=4').get(MATCH);
+ assert.equal(JSON.parse(event.payload).kind,'SECTION_RANGED_PREPARED_LAB');
+ assert.equal(root.getRow(MATCH).game_revision,4);
+}));
+
+test('CCWB dice: physical declaration, opponent review and nonlethal hits survive reopen and idempotent retry',()=>fixture(({root,connect})=>{
+ const c=footSetup();c.enableCombatLab=true;c.enableDiceLab=true;c.board.units[1].col=4;
+ assert.equal(root.bridge.initialize('A',c).code,'SECTION_LAB_INITIALIZED');
+ play(root);order(root);
+ const dispatch=(type,revision,fields={},key='dice_'+type+'_'+revision)=>
+   root.bridge.dispatch(req(type,revision,fields,key));
+ assert.equal(dispatch('FINISH_SECTION_MOVEMENT_LAB',2).code,'SECTION_LAB_APPLIED');
+ assert.equal(dispatch('PREPARE_SECTION_RANGED_LAB',3,{attackerId:'unitA',targetId:'unitB'}).code,'SECTION_LAB_APPLIED');
+ assert.equal(dispatch('ROLL_SECTION_RANGED_DIGITAL_LAB',4,{faces:['HEAVY','HEAVY']}).status,400);
+ const declare=req('DECLARE_SECTION_RANGED_PHYSICAL_LAB',4,{faces:['HEAVY','HEAVY']},'dice_physical_001');
+ assert.equal(root.bridge.dispatch(declare).code,'SECTION_LAB_APPLIED');
+ const next=connect();
+ assert.equal(next.bridge.view('B').diceLab.canReview,true);
+ assert.equal(next.bridge.dispatch(declare).code,'ALREADY_APPLIED');
+ assert.equal(next.bridge.dispatch(req('REVIEW_SECTION_RANGED_PHYSICAL_LAB',5,{actor:'B',accept:true},'dice_review_001')).code,'SECTION_LAB_APPLIED');
+ const finish=req('FINALIZE_SECTION_RANGED_LAB',6,{},'dice_finish_001');
+ const applied=next.bridge.dispatch(finish);
+ assert.equal(applied.code,'SECTION_LAB_APPLIED');
+ assert.equal(applied.view.board.find(u=>u.id==='unitB').blocksRemaining,2);
+ assert.equal(root.bridge.dispatch(finish).code,'ALREADY_APPLIED');
+ assert.equal(root.bridge.view('B').diceLab.blocks.unitB,2);
+ assert.equal(root.db.prepare('SELECT COUNT(*) n FROM game_events WHERE match_id=?').get(MATCH).n,7);
+ const stored=JSON.parse(root.getRow(MATCH).private_state).ancientsSectionHistoryLab.initial.diceLab.key;
+ for(const side of ['A','B'])assert.equal(JSON.stringify(root.bridge.view(side)).includes(stored),false);
+ assert.equal(root.db.prepare('SELECT payload FROM game_events WHERE match_id=? AND sequence=7').get(MATCH).payload.includes(stored),false);
+}));
+
+test('CCWB casualties: elimination and banner survive reopen and do not double award on retry',()=>fixture(({root,connect})=>{
+ const c=footSetup();c.enableCombatLab=true;c.enableDiceLab=true;c.enableCasualtyLab=true;
+ c.board.units[1].col=4;c.movementUnitTypes.unitB='ELEPHANT';
+ assert.equal(root.bridge.initialize('A',c).code,'SECTION_LAB_INITIALIZED');
+ play(root);order(root);
+ const dispatch=(type,revision,fields={})=>root.bridge.dispatch(req(type,revision,fields,'casualty_'+type+'_'+revision));
+ assert.equal(dispatch('FINISH_SECTION_MOVEMENT_LAB',2).code,'SECTION_LAB_APPLIED');
+ assert.equal(dispatch('PREPARE_SECTION_RANGED_LAB',3,{attackerId:'unitA',targetId:'unitB'}).code,'SECTION_LAB_APPLIED');
+ assert.equal(dispatch('DECLARE_SECTION_RANGED_PHYSICAL_LAB',4,{faces:['HEAVY','HEAVY']}).code,'SECTION_LAB_APPLIED');
+ assert.equal(dispatch('REVIEW_SECTION_RANGED_PHYSICAL_LAB',5,{actor:'B',accept:true}).code,'SECTION_LAB_APPLIED');
+ const command=req('FINALIZE_SECTION_RANGED_LAB',6,{},'casualty_finish_001');
+ assert.equal(root.bridge.dispatch(command).code,'SECTION_LAB_APPLIED');
+ const other=connect();
+ assert.deepEqual(other.bridge.view('B').diceLab.banners,{A:1,B:0});
+ assert.equal(other.bridge.view('B').board.some(u=>u.id==='unitB'),false);
+ assert.equal(other.bridge.dispatch(command).code,'ALREADY_APPLIED');
+ assert.deepEqual(root.bridge.view('A').diceLab.banners,{A:1,B:0});
+ assert.equal(dispatch('END_EXPERIMENTAL_TURN',7).code,'SECTION_LAB_APPLIED');
+ assert.deepEqual(other.bridge.view('B').diceLab.banners,{A:1,B:0});
+ assert.equal(JSON.parse(root.db.prepare('SELECT payload FROM game_events WHERE match_id=? AND sequence=7').get(MATCH).payload).unitEliminated,true);
+}));
+
+test('CCWB V21: persists beyond revision 256 and verifies replay after reopening',()=>fixture(({root,connect})=>{
+  const c=setup();
+  c.cardInstances=c.cardInstances.slice(0,2);c.handSizes={A:1,B:1};
+  c.sectorCells=Object.fromEntries(Array.from({length:13},(_,col)=>Array.from({length:9},(_,row)=>[
+    col+','+row,[col<4?'LEFT':col>8?'RIGHT':'CENTER']])).flat());
+  Object.assign(c,{movementUnitTypes:{unitA:'LIGHT_INFANTRY',unitB:'HEAVY_INFANTRY'},enableCombatLab:true,
+    enableDiceLab:true,enableCasualtyLab:true,enableMoraleLab:true,enableRetreatLab:true,
+    enableRetreatLeaderLab:true,enableLeaderEscapeLab:true,enableRampageLab:true,enableRampageLeaderLab:true,
+    enableElephantRetreatLeaderLab:true,enableCloseCombatLab:true,enableUnitEvadeLab:true,enableBattleBackLab:true,
+    enableMomentumLab:true,enableBonusCloseLab:true,enableElephantCloseLab:true,enableSpecialCloseLab:true,
+    enableSpecialFootLab:true,enableLoneLeaderCombatLab:true,enableDeckRecycleLab:true,enableLongHistoryLab:true,victoryTargets:{A:3,B:3}});
+  const boot=root.bridge.initialize('A',c);assert.equal(boot.code,'SECTION_LAB_INITIALIZED');
+  let actor='A',revision=0,last,view=root.bridge.view(actor);
+  const run=(type,fields={})=>{
+    last=req(type,revision,{actor,...fields});
+    const out=root.bridge.dispatch(last);
+    assert.equal(out.code,'SECTION_LAB_APPLIED');
+    revision=out.revision;view=out.view;
+  };
+  for(let i=0;i<87;i++){
+    run('PLAY_SECTION_CARD',{cardInstanceId:view.yourHand[0].instanceId});
+    run('ASSIGN_SECTION_ORDERS',{unitIds:[],leaderIds:[]});
+    run('END_EXPERIMENTAL_TURN');
+    actor=actor==='A'?'B':'A';view=root.bridge.view(actor);
+    assert.equal(view.historyLimitReached,undefined);
+  }
+  assert.equal(revision,261);
+  const second=connect();
+  assert.deepEqual(second.bridge.view(actor),view);
+  // Warm the connection cache; a new bridge sharing the same connection
+  // must still detect same-revision drift rather than trusting its prefix.
+  const warm=second.bridge.view(actor);
+  assert.deepEqual(warm,view);
+  assert.equal(second.bridge.dispatch(last).code,'ALREADY_APPLIED');
+  assert.equal(root.db.prepare('SELECT COUNT(*) n FROM game_events').get().n,261);
+  assert.equal(root.db.prepare('SELECT COUNT(*) n FROM game_commands').get().n,261);
+  const event=root.db.prepare('SELECT payload FROM game_events WHERE sequence=257').get();
+  const altered=JSON.parse(event.payload);altered.side=altered.side==='A'?'B':'A';
+  root.db.prepare('UPDATE game_events SET payload=? WHERE sequence=257').run(JSON.stringify(altered));
+  assert.throws(()=>second.bridge.view(actor),/SECTION_CCWB_HISTORY_TAMPERED/);
+  root.db.prepare('UPDATE game_events SET payload=? WHERE sequence=257').run(event.payload);
+  assert.deepEqual(second.bridge.view(actor),view);
+  const oldKey=root.db.prepare('SELECT signature FROM game_commands WHERE committed_revision=257').get();
+  root.db.prepare('UPDATE game_commands SET signature=? WHERE committed_revision=257').run(oldKey.signature+' ');
+  assert.throws(()=>second.bridge.view(actor),/SECTION_CCWB_HISTORY_TAMPERED/);
+  root.db.prepare('UPDATE game_commands SET signature=? WHERE committed_revision=257').run(oldKey.signature);
+  assert.deepEqual(second.bridge.view(actor),view);
+  const persisted=root.getRow(MATCH).private_state,corrupt=JSON.parse(persisted);
+  corrupt.ancientsSectionHistoryLab.state.turn=corrupt.ancientsSectionHistoryLab.state.turn==='A'?'B':'A';
+  root.db.prepare('UPDATE matches SET private_state=? WHERE id=?').run(JSON.stringify(corrupt),MATCH);
+  assert.throws(()=>second.bridge.view(actor),/SECTION_CCWB_SNAPSHOT_DRIFT/);
+  root.db.prepare('UPDATE matches SET private_state=? WHERE id=?').run(persisted,MATCH);
+  assert.deepEqual(second.bridge.view(actor),view);
+}));
+
+test('CCWB: alternating verified matches on one connection preserves isolation and detects drift',()=>fixture(({root})=>{
+ const other='123e4567-e89b-42d3-a456-426614174001';
+ root.db.prepare('INSERT INTO matches(id,owner_id,guest_id,private_state) VALUES(?,?,?,?)')
+   .run(other,'alice','bob',JSON.stringify({schemaVersion:1,matchId:other,status:'ACTIVE',turn:'A'}));
+ const second=create({db:root.db,matchId:other,getRow:root.getRow,atomic:root.atomic});
+ assert.equal(root.bridge.initialize('A',setup()).code,'SECTION_LAB_INITIALIZED');
+ const c=setup();c.cardInstances=c.cardInstances.map(card=>({...card,instanceId:'other_'+card.instanceId}));
+ assert.equal(second.initialize('A',c).code,'SECTION_LAB_INITIALIZED');
+ const a=play(root),b=play({bridge:second});
+ for(let i=0;i<3;i++){
+   const first=root.bridge.view('A'),next=second.view('A');
+   assert.equal(first.matchId,MATCH);assert.equal(next.matchId,other);
+   assert.equal(first.revision,1);assert.equal(next.revision,1);
+   assert.ok(next.yourHand.every(card=>card.instanceId.startsWith('other_')));
+   assert.ok(first.yourHand.every(card=>!card.instanceId.startsWith('other_')));
+ }
+ assert.equal(root.bridge.dispatch(a).code,'ALREADY_APPLIED');
+ assert.equal(second.dispatch(b).code,'ALREADY_APPLIED');
+ const saved=root.db.prepare('SELECT payload FROM game_events WHERE match_id=? AND sequence=1').get(MATCH).payload;
+ const changed=JSON.parse(saved);changed.side='B';
+ root.db.prepare('UPDATE game_events SET payload=? WHERE match_id=? AND sequence=1').run(JSON.stringify(changed),MATCH);
+ assert.throws(()=>root.bridge.view('A'),/SECTION_CCWB_HISTORY_TAMPERED/);
+ assert.equal(second.view('A').revision,1);
+ root.db.prepare('UPDATE game_events SET payload=? WHERE match_id=? AND sequence=1').run(saved,MATCH);
+ assert.equal(root.bridge.view('A').revision,1);
 }));

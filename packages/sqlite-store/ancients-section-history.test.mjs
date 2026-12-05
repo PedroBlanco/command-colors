@@ -79,7 +79,15 @@ test('CCWB composition: logged section-card command survives restart and stays p
  assert.equal(recorded.view.revision,1);
  assert.equal(store.publicEvents('B').length,1);
  assert.equal(JSON.stringify(store.publicEvents('B')).includes(card.instanceId),false);
- const next=connect().getStore(matchId);
+ // Reopen the persisted database and discover the match without its ID.
+ app.close();
+ const reopened=connect();
+ for(const [token,side,opponent] of [[tokens.A,'A','bob'],[tokens.B,'B','alice']]){
+   const listed=reopened.invitations.listMatches({sessionToken:token});
+   assert.deepEqual(listed,{ok:true,handle:side==='A'?'alice':'bob',more:false,matches:[{matchId,side,opponent,status:'READY'}]});
+ }
+ assert.deepEqual(reopened.invitations.listMatches({sessionToken:tokens.outsider}),{ok:true,handle:'charlie',more:false,matches:[]});
+ const next=reopened.getStore(matchId);
  assert.equal(next.view('B').revision,1);
  assert.equal(next.view('B').opponentCardCount,1);
  assert.equal(next.dispatchExperimentalSectionHistory(command).code,'ALREADY_APPLIED');
@@ -336,6 +344,16 @@ test('CCWB composition: private preview rejects missing session, outsider, imper
     movementRequest(tokens.A,{expectedRevision:'2'})]){
     assert.equal(store.precheckExperimentalSectionMovement(bad,trusted).code,'INVALID_SECTION_LAB_MOVEMENT_REQUEST');
   }
+  // A descriptor-backed snapshot must never execute accessor/get traps.
+  let reads=0;
+  const raw=movementRequest(tokens.A);
+  const wrapped=new Proxy(raw,{get(){reads++;throw Error('GET_NOT_ALLOWED');}});
+  assert.equal(store.precheckExperimentalSectionMovement(wrapped,trusted).preview.status,'CANDIDATE');
+  assert.equal(reads,0);
+  const accessor=movementRequest(tokens.A);
+  Object.defineProperty(accessor.path[0],'col',{enumerable:true,get(){reads++;return 3;}});
+  assert.equal(store.precheckExperimentalSectionMovement(accessor,trusted).code,'INVALID_SECTION_LAB_MOVEMENT_REQUEST');
+  assert.equal(reads,0);
   const rival=store.precheckExperimentalSectionMovement(movementRequest(tokens.A,{unitId:'unitB'}),trusted);
   const absent=store.precheckExperimentalSectionMovement(movementRequest(tokens.A,{unitId:'missingUnit'}),trusted);
   assert.equal(rival.preview.reason,'UNIT_NOT_ORDERED');
@@ -1505,3 +1523,68 @@ test('CCWB V2 private path: failed real event insertion rolls back draft expiry 
   assert.equal(stageV2(store,tokens.A).code,
     'SECTION_LAB_FOOT_PATH_V2_ALREADY_RECORDED');
 }));
+
+/** Opt-in only: strictly open ground, no leaders or special card rules. */
+const footCommittingSetup=()=>{
+ const c=setup();
+ c.sectorCells=Object.fromEntries(Array.from({length:117},(_,i)=>{
+  const col=Math.floor(i/9),row=i%9;
+  return [col+','+row,[col<4?'LEFT':col>8?'RIGHT':'CENTER']];
+ }));
+ c.movementUnitTypes={unitA:'LIGHT_INFANTRY',unitB:'HEAVY_INFANTRY'};
+ return c;
+};
+
+test('CCWB: private V2 draft can be replay-checked and committed only as LAB board movement',
+ ()=>fixture(async({app,connect,matchId,tokens})=>{
+  const store=app.getStore(matchId),db=app.unsafeTestDatabase();
+  assert.equal(store.initializeExperimentalSectionHistory({
+    sessionToken:tokens.A,trustedSetup:footCommittingSetup()
+  }).code,'SECTION_LAB_INITIALIZED');
+  const card=store.view('A').yourHand[0].instanceId;
+  assert.equal(store.dispatchExperimentalSectionHistory({
+    sessionToken:tokens.A,type:'PLAY_SECTION_CARD',expectedRevision:0,
+    idempotencyKey:'foot_commit_card_0001',cardInstanceId:card
+  }).status,200);
+  assert.equal(store.dispatchExperimentalSectionHistory({
+    sessionToken:tokens.A,type:'ASSIGN_SECTION_ORDERS',expectedRevision:1,
+    idempotencyKey:'foot_commit_order_0001',unitIds:['unitA'],leaderIds:[]
+  }).status,200);
+  const staged=v2FootPathStageRequest(tokens.A);
+  assert.equal(store.stageExperimentalSectionFootPathV2Journal(
+    staged,trustedOpenFootScenario()).code,'SECTION_LAB_FOOT_PATH_V2_SAVED');
+  const before=footStageSnapshot(db,matchId);
+  assert.equal(before.match.game_revision,2);
+  // A draft-only write has neither command nor public event.
+  assert.equal(before.events.length,2);
+  const commit={
+    sessionToken:tokens.A,type:'MOVE_SECTION_FOOT_PATH_V2',
+    expectedRevision:2,idempotencyKey:staged.idempotencyKey,
+    unitId:staged.actions[0].id,path:staged.actions[0].path
+  };
+  assert.equal(store.dispatchExperimentalSectionHistory({
+    ...commit,path:[{col:3,row:4}]
+  }).code,'SECTION_LAB_FOOT_PATH_V2_KEY_IN_USE');
+  assert.equal(store.dispatchExperimentalSectionHistory({
+    ...commit,actor:'B'
+  }).code,'INVALID_SECTION_LAB_COMMAND');
+  const moved=store.dispatchExperimentalSectionHistory(commit);
+  assert.equal(moved.code,'SECTION_LAB_APPLIED');
+  assert.equal(moved.officialMovementAuthorized,false);
+  assert.equal(moved.movementAppliedInLab,true);
+  assert.equal(moved.view.board.find(u=>u.id==='unitA').col,4);
+  const persisted=JSON.parse(db.prepare('SELECT private_state FROM matches WHERE id=?')
+    .get(matchId).private_state);
+  assert.equal(Object.hasOwn(persisted,'ancientsFootPathJournalV2Lab'),false);
+  assert.equal(persisted.ancientsSectionHistoryLab.state.board.units[0].col,4);
+  const after=footStageSnapshot(db,matchId);
+  assert.equal(after.match.game_revision,3);
+  assert.equal(after.events.length,3);
+  assert.equal(after.commands.length,3);
+  assert.equal(JSON.parse(after.events[2].payload).kind,'SECTION_FOOT_PATH_APPLIED_LAB');
+  const reopened=connect().getStore(matchId);
+  assert.equal(reopened.view('B').board.find(u=>u.id==='unitA').col,4);
+  assert.equal(reopened.dispatchExperimentalSectionHistory(commit).code,'ALREADY_APPLIED');
+  assert.equal(reopened.viewForSession({sessionToken:tokens.A}).code,'SECTION_LAB_INTERNAL_ONLY');
+  assert.equal(reopened.publicEventsForSession({sessionToken:tokens.A}).code,'SECTION_LAB_INTERNAL_ONLY');
+ }));

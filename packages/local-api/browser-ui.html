@@ -26,12 +26,53 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f1;border-radius
 /* Tablero táctico del laboratorio autenticado, sin recursos oficiales. */
 #movement-viewport{width:100%;overflow:hidden;border:1px solid #a4b5b0;border-radius:8px;background:#e7e8de;overflow-x:auto;touch-action:auto}
 #movement-board{display:block;width:100%;min-width:510px;height:auto;aspect-ratio:510 / 430}
+#ancients-board{display:block;width:100%;height:auto;max-width:none;aspect-ratio:auto}
+#ancients-board-viewport{max-width:100%;min-width:0;overflow:auto;touch-action:auto;border:1px solid #a4b5b0;border-radius:8px;background:#e7e8de}
+#ancients-board-viewport.ancients-board-overview #ancients-board{min-width:0}
+#ancients-board-viewport.ancients-board-detail #ancients-board{min-width:640px}
+#ancients-board-viewport.ancients-board-large #ancients-board{width:150%;min-width:960px}
+#ancients-board-viewport:focus-visible{outline:3px solid #bd8b29;outline-offset:2px}
+#ancients-board-scale{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+#ancients-board-scale button{flex:1 1 92px;min-height:44px;margin:0;padding:8px}
+#ancients-board-scale button[aria-pressed="true"]{border:2px solid #263840;background:#d6e7df;font-weight:700}
+#ancients-board-scale-hint{font-size:.88rem;margin:6px 0;color:#405951}
+#ancients-final{border-color:#53756e;margin:12px 0;background:#f4f8f6}
+#ancients-final h3{margin-top:0}
+#ancients-final li{margin:8px 0}
+#ancients-hand{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));gap:8px;margin:8px 0}
+#ancients-hand-count{font-size:.88rem;color:#405951;margin-bottom:4px}
+.ancients-hand-card{white-space:pre-line;text-align:left;overflow-wrap:anywhere;min-height:86px;margin:0;padding:10px;border-width:2px;border-top-width:7px;line-height:1.35;font-size:.92rem;background:#fff}
+.ancients-hand-card.hand-section{border-top-color:#547b73;background:#f0f7f4}
+.ancients-hand-card.hand-tactical{border-top-color:#886329;background:#f8f2e7}
+.ancients-hand-card.hand-reaction{border-top-color:#694d85;background:#f4eef9}
+.ancients-hand-card[aria-pressed="true"]{outline:2px solid #263840;outline-offset:1px;box-shadow:inset 0 0 0 1px #263840;font-weight:700}
+.ancients-hand-card:focus-visible{outline:3px solid #bd8b29;outline-offset:2px}
+#ancients-units{min-height:95px}
+#ancients-leader-orders{min-height:60px}
+.leader-marker{fill:#512e8a;stroke:#fff;stroke-width:.8px;paint-order:stroke;font-size:14px;font-weight:900}
 .hex-shape{stroke:#859b91;stroke-width:1.3;fill:#e9ede6}
 .hex-target:nth-child(even) .hex-shape{fill:#e0e6df}
+.hex-target.terrain-forest .hex-shape{fill:#b9d4bc}
+.hex-target.terrain-hill .hex-shape{fill:#e8d6a0}
+.hex-target.terrain-steep-hill .hex-shape{fill:#bda077}
+.hex-target.terrain-broken .hex-shape{fill:#d2c3b0}
+.hex-target.terrain-river .hex-shape{fill:#7db3dc}
+.hex-target.terrain-ford .hex-shape{fill:#b5d8e6}
+.hex-target.terrain-coast .hex-shape{fill:#8bbdd1}
+.hex-target.terrain-bridge .hex-shape{fill:#c5b49b}
+.hex-target.terrain-camp .hex-shape{fill:#cdbb92}
+.hex-target.terrain-rampart .hex-shape{fill:#e2d5b9}
+.rampart-edge{stroke:#704b26;stroke-width:4;stroke-linecap:round}
+.hex-target.terrain-marsh .hex-shape{fill:#94b3a1}
+.terrain-marker{fill:#253f36;font-size:10px;font-weight:700}
+.objective-marker{fill:none;stroke:#94620c;stroke-width:2.5;stroke-dasharray:4 2}
 .hex-target.hex-selectable .hex-shape{stroke:#237b95;stroke-width:2.5}
+.hex-target.hex-order-candidate .hex-shape{stroke:#227c67;stroke-width:3;stroke-dasharray:5 2}
+.hex-target.hex-order-selected .hex-shape{fill:#bfe4bd;stroke:#1d6035;stroke-width:4;stroke-dasharray:none}
 .hex-target.hex-next .hex-shape{fill:#d8ebd1;stroke:#267951;stroke-width:2.8}
 .hex-target.hex-combat-selectable .hex-shape{stroke:#a34d43;stroke-width:2.8}
 .hex-target.hex-combat-selected .hex-shape{fill:#f3bbb2;stroke:#853026;stroke-width:4}
+.hex-target.hex-combat-attacker .hex-shape{fill:#c8e4ed;stroke:#1c6880;stroke-width:4}
 .hex-next-marker{fill:#267951;opacity:.8}
 .hex-target.hex-origin .hex-shape{fill:#f5cc74;stroke:#986f23;stroke-width:3}
 .hex-target.hex-route .hex-shape{fill:#c7d8a3;stroke:#557c31;stroke-width:3}
@@ -40,6 +81,23 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f1;border-radius
 .unit-a{fill:#2d607b;stroke:white;stroke-width:2}
 .unit-b{fill:#a34d43;stroke:white;stroke-width:2}
 .unit-label{fill:white;font-weight:700;font-size:13px}
+.unit-block-label{fill:#1d3531;stroke:#fff;stroke-width:1.2px;paint-order:stroke;font-weight:900;font-size:12px}
+.unit-activity-label{fill:#253f36;stroke:#fff;stroke-width:2px;paint-order:stroke;font-weight:900;font-size:10px}
+#ancients-history{margin-top:12px;border:1px solid #cbd8d3;border-radius:8px;padding:10px}
+#ancients-history-summary{font-size:.9rem;color:#405951;margin:4px 0}
+#ancients-history-items{list-style:none;padding:0;margin:6px 0;max-height:28rem;overflow:auto}
+#ancients-history-items li{border-top:1px solid #cbd8d3;padding:8px 0;overflow-wrap:anywhere}
+#ancients-history-items p{font-size:.9rem;margin:3px 0;line-height:1.45}
+#ancients-activity-summary,#ancients-activity-legend{font-size:.88rem;margin:6px 0;color:#405951}
+#ancients-dice-results{margin:10px 0;padding:10px;border:1px solid #cbd8d3;border-radius:8px;background:#f7faf8}
+.ancients-dice-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.ancients-die{display:inline-grid;place-items:center;min-width:40px;height:40px;border:2px solid #60756c;border-radius:8px;background:white;color:#263840;font-size:1.35rem;font-weight:800;box-sizing:border-box}
+.ancients-die.die-light{border-color:#3d8552;background:#e6f4df;color:#235733}
+.ancients-die.die-medium{border-color:#38699c;background:#e4effb;color:#254c75}
+.ancients-die.die-heavy{border-color:#a34d43;background:#fae4df;color:#853026}
+.ancients-die.die-leader{border-color:#886329;background:#fff0cb;color:#765017}
+.ancients-die.die-flag{border-color:#53656e;background:#e7edf0}
+#ancients-dice-result-title{font-weight:600;margin:0 0 6px}
 .route-number{fill:#27421c;font-weight:700;font-size:13px}
 #movement-status{min-height:2em}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
@@ -53,7 +111,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f1;border-radius
 <div class="panel-stack" id="account-stack">
 <section><h2>Acceso</h2><p id="current">Sin sesión</p><button id="logout" disabled>Cerrar sesión</button>
 <details id="login-details" open><summary>Identificarse</summary><form id="login-form"><label>Usuario<input id="handle" required autocomplete="username" placeholder="alice"></label><label>Contraseña de prueba<input id="password" type="password" required autocomplete="current-password"></label><button>Entrar</button></form></details></section>
-<section><details id="match-details"><summary>Partida privada</summary><button id="create">Crear partida</button><label>Identificador de partida<input id="match-id" spellcheck="false"></label><button id="refresh">Consultar partida</button><pre id="lobby">Sin partida cargada</pre></details></section>
+<section><details id="match-details"><summary>Partida privada</summary><button id="create">Crear partida</button><button id="list-matches" type="button" disabled>Mis partidas</button><label>Partidas de mi cuenta<select id="my-matches" disabled><option value="">Consultar mis partidas</option></select></label><button id="open-my-match" type="button" disabled>Abrir partida seleccionada</button><p id="my-matches-status" role="status"></p><label>Identificador de partida<input id="match-id" spellcheck="false"></label><button id="refresh">Consultar partida</button><pre id="lobby">Sin partida cargada</pre></details></section>
 <section><details id="invite-details"><summary>Invitaciones</summary><label>Usuario al que invitar<input id="invitee" placeholder="bob"></label><button id="invite">Emitir invitación</button><p><strong>Token de invitación (copia y comparte solo con el destinatario):</strong></p><pre id="invite-token">—</pre><label>Token recibido<input id="received" spellcheck="false"></label><button id="accept">Aceptar</button><button id="reject">Rechazar</button></details></section>
 <section><details id="state-details"><summary>Estado privado</summary><p id="connection" role="status" aria-live="polite">Avisos en tiempo real desconectados</p><button id="turn">Finalizar turno ficticio</button><button id="events">Consultar eventos públicos</button><pre id="state">Sin partida activa</pre></details></section>
 </div>
@@ -101,6 +159,170 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 <button type="button" id="board-confirm" disabled>Confirmar movimiento</button>
 <button type="button" id="board-ask-defense" disabled>Solicitar defensa del objetivo</button>
 <p class="notice">Sin reglas oficiales: el servidor valida unidades ordenadas, recorrido y límites de la partida.</p>
+</details></section>
+<section id="ancients-section"><details id="ancients-details">
+<summary>Ancients — laboratorio de juego (opcional)</summary>
+<p class="notice">Laboratorio experimental en este ordenador. Admite escenarios originales e importados; las reglas y la integración todavía no están certificadas. No distribuye cartas ni ilustraciones licenciadas. Debe habilitarse expresamente al iniciar el servidor.</p>
+<label id="ancients-scenario-label" hidden>Escenario <select id="ancients-scenario"></select></label>
+<button id="ancients-start" type="button" disabled>Inicializar partida de Ancients</button>
+<button id="ancients-refresh" type="button" disabled>Actualizar demo</button>
+<p id="ancients-status" role="status" aria-live="polite">No se ha iniciado el laboratorio.</p>
+<section id="ancients-final" hidden aria-labelledby="ancients-final-title">
+<h3 id="ancients-final-title"></h3><p id="ancients-final-reason"></p><ul id="ancients-final-scores"></ul>
+<p>El tablero y las medallas finales permanecen disponibles para consulta. Las manos siguen siendo privadas.</p>
+</section>
+<div id="ancients-controls" hidden>
+<p id="ancients-next-action" role="status" aria-live="polite" style="font-weight:700"></p>
+<section id="ancients-dice-mode" hidden><p id="ancients-dice-mode-status" role="status" aria-live="polite"></p><p>El cambio requiere acuerdo antes de jugar la carta. En V43 Reagrupar y Yo soy Espartaco admiten dados físicos. En V44 también se declaran los dos dados principales de estampida. En V45 también se declaran los dados adicionales de líder durante la estampida. V46 añade las comprobaciones físicas de líderes en retiradas bloqueadas de elefantes; V47, las evasiones de líderes. V48 añade los dados de marisma durante movimientos ordinarios. V49 extiende las comprobaciones físicas de marisma a retiradas, evasiones de unidades y avances de ímpetu.</p><button id="ancients-propose-dice-mode" hidden disabled>Proponer cambio</button><button id="ancients-accept-dice-mode" hidden disabled>Aceptar propuesta</button><button id="ancients-reject-dice-mode" hidden disabled>Rechazar propuesta</button><p id="ancients-dice-mode-feedback" role="status" aria-live="polite"></p></section>
+<p id="ancients-banners" role="status" aria-live="polite"></p>
+<p id="ancients-objectives" role="status" aria-live="polite"></p>
+<p id="ancients-hand-count"></p>
+<div id="ancients-hand" role="group" aria-label="Tu mano de cartas de mando"></div>
+<label>Carta de mando propia (selector alternativo)<select id="ancients-card"></select></label>
+<p id="ancients-card-hint" role="status" aria-live="polite"></p>
+<button id="ancients-play" disabled>Jugar carta de mando</button>
+<section id="ancients-card-dice" hidden><p id="ancients-card-dice-status" role="status" aria-live="polite"></p><label id="ancients-card-dice-label" hidden>Símbolos en orden (LIGHT, MEDIUM, HEAVY, LEADER, FLAG, SWORDS), separados por espacios <input id="ancients-card-dice-faces" autocomplete="off" maxlength="1024" disabled></label><button id="ancients-card-dice-declare" hidden disabled>Declarar tirada</button><button id="ancients-card-dice-accept" hidden disabled>Aceptar tirada</button><button id="ancients-card-dice-reject" hidden disabled>Rechazar tirada</button><button id="ancients-card-dice-retry" hidden disabled>Repetir tirada</button><p id="ancients-card-dice-feedback" role="status"></p></section>
+<div id="ancients-order-controls" hidden>
+<label>Unidades propias a ordenar (selección múltiple)
+<select id="ancients-units" multiple size="6"></select></label>
+<label>Líderes propios que reciben orden (independiente de la unidad)
+<select id="ancients-leader-orders" multiple size="3"></select></label>
+<p id="ancients-order-hint" role="status" aria-live="polite"></p>
+<button id="ancients-order" disabled>Asignar órdenes</button>
+</div>
+<fieldset id="ancients-reserve-controls" hidden><legend>Entrada de refuerzos</legend><p id="ancients-reserve-info"></p><label>Sector <select id="ancients-reserve-section"></select></label><label>Columnas de las tres unidades (separadas por comas, desde 1) <input id="ancients-reserve-columns" type="text" maxlength="24"></label><label>Unidad con el líder <select id="ancients-reserve-leader"></select></label><button id="ancients-reserve-deploy" type="button">Desplegar refuerzos</button><p id="ancients-reserve-feedback" role="status"></p></fieldset>
+<div id="ancients-leader-move-controls" hidden>
+<p>Un líder adjunto puede desplazarse con su unidad. Para moverlo por separado necesita una orden independiente.</p>
+<label>Líder ordenado para movimiento independiente
+<select id="ancients-leader-choice"><option value="">Selecciona un líder</option></select></label>
+<button id="ancients-select-leader" disabled>Trazar ruta del líder</button>
+</div>
+<p id="ancients-terrain-info">Terrenos de la demostración pendientes de consultar.</p>
+<div id="ancients-board-scale" role="group" aria-label="Escala del tablero">
+<button id="ancients-board-overview" type="button" aria-pressed="false">General</button>
+<button id="ancients-board-detail" type="button" aria-pressed="true">Detalle</button>
+<button id="ancients-board-large" type="button" aria-pressed="false">Ampliada</button>
+</div>
+<p id="ancients-board-scale-hint" role="status" aria-live="polite"></p>
+<div id="ancients-board-viewport" class="ancients-board-detail" role="region" aria-label="Tablero desplazable" tabindex="0">
+<svg id="ancients-board" role="group" aria-label="Tablero experimental de Ancients" viewBox="0 0 510 430"></svg>
+</div>
+<p id="ancients-activity-summary" role="status" aria-live="polite"></p>
+<details id="ancients-history" hidden><summary>Historial de partida</summary>
+<p id="ancients-history-summary"></p><ol id="ancients-history-items" aria-label="Acciones públicas, de la más reciente a la más antigua"></ol>
+</details>
+<p id="ancients-activity-legend" hidden><strong>O</strong> orden recibida · <strong>M</strong> movimiento registrado en la fase · <strong>C</strong> combate consumido · <strong>C2</strong> doble disparo completado. Las marcas se combinan; el contorno señala las acciones candidatas, no una autorización.</p>
+<p id="ancients-route-status" role="status" aria-live="polite">Selecciona una unidad ordenada.</p>
+<p id="ancients-combat-board-hint" role="status" aria-live="polite"></p>
+<div id="ancients-route-controls" hidden>
+<button id="ancients-clear-path" disabled>Borrar ruta</button>
+<button id="ancients-move" disabled>Confirmar ruta</button>
+<button id="ancients-exit-unit" type="button" hidden disabled>Salir por borde enemigo (+medalla)</button><p id="ancients-exit-options-hint" role="status"></p><p id="ancients-exit-feedback" role="status"></p>
+</div>
+<button id="ancients-revise-orders" hidden disabled>Rectificar órdenes</button>
+<button id="ancients-revise-movement" hidden disabled>Rectificar último movimiento</button>
+<button id="ancients-finish-movement" disabled>Cerrar movimiento y preparar combate</button>
+<section id="ancients-combat" hidden>
+<h3>Combate experimental (a distancia y cuerpo a cuerpo)</h3>
+<p>El servidor calcula los dados y aplica los resultados. Las tiradas físicas requieren confirmación del adversario. La retirada de elefantes bloqueada por otro líder amigo tiene una interpretación provisional desde V34.</p>
+<div id="ancients-attack-controls" hidden>
+<label>Ataque disponible<select id="ancients-ranged-choice"></select></label>
+<button id="ancients-prepare-ranged" disabled>Preparar ataque</button>
+</div>
+<p id="ancients-combat-status" role="status" aria-live="polite"></p>
+<p id="ancients-combat-feedback" role="status" aria-live="polite"></p>
+<button id="ancients-cancel-ranged" disabled>Descartar preparación</button>
+<div id="ancients-unit-evade-controls" hidden>
+<p id="ancients-unit-evade-status" role="status" aria-live="polite"></p>
+<label>Decisión del defensor<select id="ancients-unit-evade-choice"></select></label>
+<button id="ancients-confirm-unit-evade" disabled>Confirmar decisión</button>
+</div>
+<div id="ancients-dice-controls" hidden>
+<div id="ancients-roll-controls" hidden>
+<button id="ancients-roll-digital" disabled>Tirar dados digitales</button>
+<div id="ancients-physical-inputs"><label>Resultados físicos (un símbolo por dado)
+<select id="ancients-physical-die-1"><option value="">Seleccionar</option><option value="LIGHT">Ligera</option><option value="MEDIUM">Media</option><option value="HEAVY">Pesada</option><option value="LEADER">Líder</option><option value="FLAG">Bandera</option><option value="SWORDS">Espadas</option></select></label>
+<label id="ancients-physical-die-2-label">Segundo dado
+<select id="ancients-physical-die-2"><option value="">Seleccionar</option><option value="LIGHT">Ligera</option><option value="MEDIUM">Media</option><option value="HEAVY">Pesada</option><option value="LEADER">Líder</option><option value="FLAG">Bandera</option><option value="SWORDS">Espadas</option></select></label>
+<label id="ancients-physical-die-3-label" hidden>Dado 3
+<select id="ancients-physical-die-3"><option value="">Seleccionar</option><option value="LIGHT">Ligera</option><option value="MEDIUM">Media</option><option value="HEAVY">Pesada</option><option value="LEADER">Líder</option><option value="FLAG">Bandera</option><option value="SWORDS">Espadas</option></select></label>
+<label id="ancients-physical-die-4-label" hidden>Dado 4
+<select id="ancients-physical-die-4"><option value="">Seleccionar</option><option value="LIGHT">Ligera</option><option value="MEDIUM">Media</option><option value="HEAVY">Pesada</option><option value="LEADER">Líder</option><option value="FLAG">Bandera</option><option value="SWORDS">Espadas</option></select></label>
+<label id="ancients-physical-die-5-label" hidden>Dado 5
+<select id="ancients-physical-die-5"><option value="">Seleccionar</option><option value="LIGHT">Ligera</option><option value="MEDIUM">Media</option><option value="HEAVY">Pesada</option><option value="LEADER">Líder</option><option value="FLAG">Bandera</option><option value="SWORDS">Espadas</option></select></label>
+<label id="ancients-physical-die-6-label" hidden>Dado 6
+<select id="ancients-physical-die-6"><option value="">Seleccionar</option><option value="LIGHT">Ligera</option><option value="MEDIUM">Media</option><option value="HEAVY">Pesada</option><option value="LEADER">Líder</option><option value="FLAG">Bandera</option><option value="SWORDS">Espadas</option></select></label>
+<label id="ancients-physical-die-7-label" hidden>Dado 7
+<select id="ancients-physical-die-7"><option value="">Seleccionar</option><option value="LIGHT">Ligera</option><option value="MEDIUM">Media</option><option value="HEAVY">Pesada</option><option value="LEADER">Líder</option><option value="FLAG">Bandera</option><option value="SWORDS">Espadas</option></select></label>
+<div id="ancients-elephant-reroll-controls" hidden><label>Repeticiones de espadas (en orden: LIGHT, MEDIUM, HEAVY, LEADER, FLAG, SWORDS)<input id="ancients-elephant-rerolls" type="text" autocomplete="off"></label></div>
+<button id="ancients-declare-physical" disabled>Registrar tirada física</button>
+</div>
+</div>
+<div id="ancients-elephant-red-controls" hidden><p>El defensor puede ignorar un impacto rojo de caballería.</p><button id="ancients-elephant-red-ignore" disabled>Ignorar impacto rojo</button><button id="ancients-elephant-red-accept" disabled>Aceptar impacto rojo</button></div>
+<div id="ancients-dice-results" hidden>
+<p id="ancients-dice-result-title" role="status" aria-live="polite"></p>
+<div id="ancients-dice-faces" class="ancients-dice-row" role="group" aria-label="Dados de combate"></div>
+<div id="ancients-dice-reroll-group" hidden><span>Repeticiones</span><div id="ancients-dice-rerolls" class="ancients-dice-row" role="group" aria-label="Dados repetidos"></div></div>
+<div id="ancients-dice-leader-group" hidden><span>Comprobación de líder</span><div id="ancients-dice-leader-faces" class="ancients-dice-row" role="group" aria-label="Dados de líder"></div></div>
+</div>
+<p id="ancients-dice-status" role="status" aria-live="polite"></p>
+<button id="ancients-accept-physical" disabled>Confirmar resultados físicos</button>
+<button id="ancients-dispute-physical" disabled>Discrepar de los resultados físicos</button>
+<button id="ancients-retry-physical" hidden disabled>Repetir tirada rechazada</button>
+<button id="ancients-roll-leader" disabled>Comprobar baja del líder (dados digitales)</button>
+<div id="ancients-leader-physical-controls" hidden>
+<div id="ancients-leader-physical-inputs" hidden>
+<label>Primer dado de líder<select id="ancients-leader-die-1"><option value="">Seleccionar</option><option value="LIGHT">Ligera</option><option value="MEDIUM">Media</option><option value="HEAVY">Pesada</option><option value="LEADER">Líder</option><option value="FLAG">Bandera</option><option value="SWORDS">Espadas</option></select></label>
+<label id="ancients-leader-die-2-label">Segundo dado de líder<select id="ancients-leader-die-2"><option value="">Seleccionar</option><option value="LIGHT">Ligera</option><option value="MEDIUM">Media</option><option value="HEAVY">Pesada</option><option value="LEADER">Líder</option><option value="FLAG">Bandera</option><option value="SWORDS">Espadas</option></select></label>
+<button id="ancients-declare-leader-physical" disabled>Declarar dados físicos del líder</button>
+</div>
+<button id="ancients-accept-leader-physical" hidden disabled>Confirmar dados del líder</button>
+<button id="ancients-dispute-leader-physical" hidden disabled>Discrepar de los dados del líder</button>
+<button id="ancients-retry-leader-physical" hidden disabled>Repetir comprobación rechazada del líder</button>
+</div>
+<p id="ancients-leader-check-status" role="status" aria-live="polite"></p>
+<div id="ancients-morale-controls" hidden>
+<p id="ancients-morale-status" role="status" aria-live="polite"></p>
+<label>Decisión de moral del defensor<select id="ancients-morale-choice"></select></label>
+<button id="ancients-confirm-morale" disabled>Confirmar banderas ignoradas</button>
+</div>
+<div id="ancients-rampage-controls" hidden>
+<p id="ancients-rampage-status" role="status" aria-live="polite"></p>
+<label>Pieza de estampida<select id="ancients-rampage-choice"></select></label>
+<button id="ancients-choose-rampage-target" hidden disabled>Elegir siguiente pieza</button>
+<button id="ancients-roll-rampage" disabled>Tirar dos dados de estampida</button>
+<div id="ancients-rampage-physical-inputs" hidden><label>Dado 1 <select id="ancients-rampage-die-1"><option value="">Seleccionar</option><option value="LIGHT">Ligera</option><option value="MEDIUM">Media</option><option value="HEAVY">Pesada</option><option value="LEADER">Líder</option><option value="FLAG">Bandera</option><option value="SWORDS">Espadas</option></select></label><label id="ancients-rampage-die-2-label">Dado 2 <select id="ancients-rampage-die-2"><option value="">Seleccionar</option><option value="LIGHT">Ligera</option><option value="MEDIUM">Media</option><option value="HEAVY">Pesada</option><option value="LEADER">Líder</option><option value="FLAG">Bandera</option><option value="SWORDS">Espadas</option></select></label><button id="ancients-declare-rampage" disabled>Declarar estampida</button></div><p id="ancients-rampage-physical-status" role="status"></p><button id="ancients-accept-rampage" hidden disabled>Aceptar estampida</button><button id="ancients-reject-rampage" hidden disabled>Rechazar estampida</button><button id="ancients-retry-rampage" hidden disabled>Repetir estampida</button>
+<div id="ancients-rampage-evasion-controls" hidden>
+<p id="ancients-rampage-evasion-status" role="status"></p>
+<label>Ruta de evasión<select id="ancients-rampage-evasion"></select></label>
+<button id="ancients-evade-rampage" disabled>Confirmar evasión de líder</button>
+</div>
+</div>
+<div id="ancients-retreat-controls" hidden>
+<p id="ancients-retreat-status" role="status" aria-live="polite"></p>
+<label>Ruta de retirada<select id="ancients-retreat-choice"></select></label>
+<button id="ancients-confirm-retreat" disabled>Confirmar retirada</button>
+</div>
+<div id="ancients-evasion-controls" hidden>
+<p id="ancients-evasion-status" role="status" aria-live="polite"></p>
+<label>Ruta de evasión del líder<select id="ancients-evasion-choice"></select></label>
+<button id="ancients-evade-leader" disabled>Confirmar evasión</button>
+</div>
+<button id="ancients-finalize-ranged" disabled>Aplicar bajas y medallas</button>
+<div id="ancients-momentum-controls" hidden>
+<p id="ancients-momentum-status" role="status"></p>
+<label>Avance tras el combate<select id="ancients-momentum-choice"></select></label>
+<button id="ancients-confirm-momentum" disabled>Confirmar decisión de avance</button>
+</div>
+<button id="ancients-decline-bonus-close" hidden disabled>Renunciar al combate adicional</button>
+<button id="ancients-accept-battle-back" hidden disabled>Responder al combate (Battle Back)</button>
+<button id="ancients-decline-battle-back" hidden disabled>Renunciar a responder al combate (defensor)</button>
+<p id="ancients-casualty-status" role="status" aria-live="polite"></p>
+<button id="ancients-archive-ranged" disabled>Archivar sin aplicar efectos (solo laboratorio)</button>
+</div>
+</section>
+<button id="ancients-end" disabled>Terminar turno del laboratorio</button>
+</div>
 </details></section>
 </div>
 </main>

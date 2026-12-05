@@ -40,6 +40,21 @@ test('renders exactly 117 accessible interactive hexes with public units only',(
  assert.equal(cell(svg,0,0).attrs.tabindex,'0');
  assert.equal(cell(svg,3,4).children[1].attrs.class,'unit-a');
  assert.equal(JSON.stringify(svg).includes('secret-card'),false);
+ renderMovementBoard(svg,view().board,null,()=>{},'A',{orderHints:{candidateIds:['synthetic-a','synthetic-a2','synthetic-b'],selectedIds:['synthetic-a','synthetic-b']}});
+ assert.ok(cell(svg,3,4).classes.has('hex-order-selected'));
+ assert.equal(cell(svg,3,4).attrs['aria-pressed'],'true');
+ assert.ok(cell(svg,7,4).classes.has('hex-order-candidate'));
+ assert.equal(cell(svg,7,4).attrs['aria-pressed'],'false');
+ assert.equal(cell(svg,5,4).classes.has('hex-order-candidate'),false);
+ renderMovementBoard(svg,view().board,null,()=>{},'A',{activityHints:{
+  orderedIds:['synthetic-a','synthetic-a2','synthetic-b'],movedIds:['synthetic-a'],
+  battledIds:['synthetic-a','synthetic-b'],twiceIds:['synthetic-a']}});
+ const activityAt=(col,row)=>cell(svg,col,row).children.find(x=>x.attrs.class==='unit-activity-label')?.textContent;
+ assert.equal(activityAt(3,4),'OMC2');
+ assert.equal(activityAt(7,4),'O');
+ assert.equal(activityAt(5,4),undefined);
+ assert.match(cell(svg,3,4).attrs['aria-label'],/orden recibida.*movimiento registrado.*doble disparo completado/);
+ assert.equal(cell(svg,3,4).attrs['aria-pressed'],'false');
 });
 
 test('keyboard unit selection and click route need explicit confirmation',async()=>{
@@ -323,4 +338,92 @@ test('safe Spanish feedback separates stale, authorization, network and opaque e
   assert.match(describeCommandError(Error('NETWORK_FAILURE')),/No se pudo completar/);
   assert.match(describeCommandError(Error('RUTA_INVALIDA')),/ruta indicada/);
   assert.equal(describeCommandError(Error('409: UNKNOWN_PRIVATE_DETAIL')).includes('PRIVATE_DETAIL'),false);
+});
+
+test('public Ancients markers show unit classes and terrain without changing movement permissions',()=>{
+ const {svg}=fixture(),board=[
+  {id:'archerA',side:'A',col:3,row:4,unitType:'LIGHT_BOW_INFANTRY'},
+  {id:'horseB',side:'B',col:9,row:4,unitType:'MEDIUM_CAVALRY'}
+ ];
+ const original=structuredClone(board);
+ const terrain=[
+  {col:3,row:4,kind:'FOREST'},
+  {col:4,row:4,kind:'HILL'},
+  {col:9,row:4,kind:'BROKEN_GROUND'}
+ ];
+ renderMovementBoard(svg,board,null,()=>{},'A',{terrain,objectiveCells:[{col:4,row:4}]});
+ assert.match(cell(svg,4,4).attrs['aria-label'],/objetivo de victoria/);
+ assert.equal(cell(svg,4,4).children.some(n=>n.attrs.class==='objective-marker'),true);
+ assert.equal(cell(svg,3,4).classes.has('terrain-forest'),true);
+ assert.equal(cell(svg,4,4).classes.has('terrain-hill'),true);
+ assert.equal(cell(svg,9,4).classes.has('terrain-broken'),true);
+ assert.match(cell(svg,3,4).attrs['aria-label'],/arqueros ligeros.*bosque/);
+ assert.match(cell(svg,9,4).attrs['aria-label'],/caballería media.*terreno accidentado/);
+ const archer=cell(svg,3,4).children.find(x=>x.tag==='text'&&x.textContent==='AR');
+ const horse=cell(svg,9,4).children.find(x=>x.tag==='text'&&x.textContent==='CM');
+ assert.ok(archer);assert.ok(horse);
+ assert.deepEqual(board,original);
+ assert.equal(cell(svg,3,4).classes.has('hex-selectable'),false);
+ assert.equal(cell(svg,4,4).classes.has('hex-next'),false);
+ assert.equal(cell(svg,3,4).attrs['data-col'],'3');
+ renderMovementBoard(svg,board,null,()=>{},'B',{terrain});
+ assert.equal(cell(svg,3,4).classes.has('terrain-forest'),true);
+ assert.equal(cell(svg,3,4).attrs['data-row'],'4');
+ assert.match(cell(svg,3,4).attrs['aria-label'],/bosque/);
+});
+
+test('terrain display rejects invalid/duplicated coordinates; generic unit labels still work',()=>{
+ const {svg}=fixture();
+ for(const terrain of [
+  [{col:3,row:4,kind:'UNKNOWN'}],
+  [{col:3,row:4,kind:'FOREST'},{col:3,row:4,kind:'HILL'}],
+  [{col:13,row:4,kind:'FOREST'}],
+  [{col:3,row:4,kind:'FOREST',actor:'A'}]
+ ]){
+  assert.throws(()=>renderMovementBoard(svg,[],null,()=>{},'A',{terrain}),
+   /INVALID_MOVEMENT_TERRAIN_VIEW/);
+ }
+ renderMovementBoard(svg,[{id:'genericA',side:'A',col:3,row:4}],null,()=>{},'A');
+ assert.equal(cell(svg,3,4).children.find(x=>x.tag==='text').textContent,'A');
+});
+
+test('Ancients board shows leader attached to unit and refuses impossible rival overlap',()=>{
+ const {svg}=fixture();
+ const units=[{id:'unitA',side:'A',col:3,row:4,unitType:'MEDIUM_INFANTRY'}];
+ const leaders=[{id:'leaderA',side:'A',col:3,row:4},
+   {id:'leaderB',side:'B',col:9,row:2}];
+ renderMovementBoard(svg,units,null,()=>{},'A',{leaders});
+ assert.match(cell(svg,3,4).attrs['aria-label'],/unidad unitA.*líder leaderA/);
+ assert.match(cell(svg,9,2).attrs['aria-label'],/líder leaderB/);
+ assert.equal(cell(svg,3,4).children.some(x=>x.tag==='text'&&x.textContent==='L'),true);
+ assert.equal(cell(svg,9,2).children.some(x=>x.tag==='text'&&x.textContent==='L'),true);
+ assert.throws(()=>renderMovementBoard(svg,units,null,()=>{},'A',{
+  leaders:[{id:'leaderX',side:'B',col:3,row:4}]
+ }),/INVALID_MOVEMENT_LEADER_VIEW/);
+});
+
+test('Ancients combat hints distinguish attacker, unit target and lone leader target',()=>{
+ const {svg}=fixture(),units=view().board,leaders=[{id:'enemyLeader',side:'B',col:6,row:4}];
+ const picked=[];
+ renderMovementBoard(svg,units,null,c=>picked.push(c),'A',{leaders,selectableUnitIds:['synthetic-a'],
+  selectedAttackerId:'synthetic-a',combatTargetIds:['synthetic-b','enemyLeader'],selectedTargetId:'enemyLeader'});
+ assert.equal(cell(svg,3,4).classes.has('hex-combat-attacker'),true);
+ assert.equal(cell(svg,5,4).classes.has('hex-combat-selectable'),true);
+ assert.equal(cell(svg,6,4).classes.has('hex-combat-selected'),true);
+ assert.equal(cell(svg,7,4).classes.has('hex-combat-attacker'),false);
+ cell(svg,6,4).dispatch('click');
+ assert.deepEqual(picked,[{col:6,row:4}]);
+});
+
+test('official SVG: 113 cells, canonical selection, B rotation and missing short-row cell',()=>{
+ const {svg}=fixture(),picked=[],geometryId='OFFICIAL_ODD_R_113';
+ const units=[{id:'A1',side:'A',col:4,row:6},{id:'B1',side:'B',col:4,row:2}];
+ const a=renderMovementBoard(svg,units,null,c=>picked.push(c),'A',{geometryId});
+ assert.equal(a.cells,113);assert.equal(cell(svg,12,1),undefined);
+ const polygonA=cell(svg,4,6).children[0].attrs.points;
+ cell(svg,4,6).dispatch('click');assert.deepEqual(picked,[{col:4,row:6}]);
+ const b=renderMovementBoard(svg,units,null,c=>picked.push(c),'B',{geometryId});
+ assert.equal(b.cells,113);assert.notEqual(cell(svg,4,6).children[0].attrs.points,polygonA);
+ cell(svg,4,6).dispatch('click');assert.deepEqual(picked[1],{col:4,row:6});
+ assert.throws(()=>renderMovementBoard(svg,[{...units[0],col:12,row:1}],null,()=>{},'A',{geometryId}),/INVALID_MOVEMENT_BOARD_VIEW/);
 });

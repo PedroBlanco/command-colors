@@ -1,25 +1,48 @@
 # Matriz de cobertura — Ancients básico
 
-Estado: inventario preliminar. **Ninguna regla figura como implementada.** Fijar edición y erratas antes de aprobar interpretación normativa.
+Estado a 30/11/2026 — candidato V38 de la PR #188, commit `add968ac3ad707f622303602cfe5766f1137c538`. **Implementado** significa que existe lógica ejecutable en el diario de sección; no significa validado normativamente, fusionado ni certificado para producción. La matriz histórica inferior se conserva como evidencia de incrementos anteriores.
 
-| ID | Familia | Iteración objetivo |
-| --- | --- | --- |
-| R-01 | Topología 13×9, distancia, adyacencia y sectores compartidos | 1 |
-| R-02 | Escenarios, despliegue, iniciativa, tamaño de mano y victoria | 2 / 7 |
-| R-03 | Mazo y cartas de mando: robar, descartar, efectos y agotamiento | 3 / 6 |
-| R-04 | Órdenes y elegibilidad de unidades/líderes | 3 / 4 |
-| R-05 | Movimiento por unidad, líderes, ocupación y terreno | 4 / 6 |
-| R-06 | Combate a distancia, alcance, línea de visión y resultados | 5 / 6 |
-| R-07 | Cuerpo a cuerpo, dados, golpes y efectos | 5 / 6 |
-| R-08 | Retiradas, evasión, banderas y decisiones del defensor | 6 |
-| R-09 | Líderes: vinculación, bonificaciones y bajas | 6 |
-| R-10 | Elefantes, carros y casos particulares | 6 |
-| R-11 | Terrenos, obstáculos y modificadores | 6 |
-| R-12 | Avances, combates adicionales y excepciones | 6 |
-| R-13 | Orden de resolución y subprocesos de combate | 5 / 6 |
-| R-14 | Victoria y reglas especiales de escenario | 7 |
-| R-15 | Todas las cartas del juego básico | 6 / 7 |
-| R-16 | Erratas y clarificaciones adoptadas | 7 |
+| ID | Familia | Estado en V38 | Validación / carencia |
+| --- | --- | --- | --- |
+| R-01 | Geometría y sectores | Geometría oficial de 113 celdas, perspectiva relativa, fronteras compartidas; geometría histórica conservada | Regresión y cotejo de orientación |
+| R-02 | Escenarios | Importador versionado, despliegue, iniciativa y manos | 15 escenarios preparados fuera de Git; importación conjunta no verificada |
+| R-03 | Mazo y manos | Conservación de ejemplares, barajado, robo, descarte, reciclaje determinista | Regresión con mazo agotado y reacciones |
+| R-04 | Órdenes | Cartas ordinarias y especiales, selección de unidades y líderes, conectividad y asignación | Combinaciones de liderazgo, fronteras y fallback |
+| R-05 | Movimiento | Unidades a pie, montadas, líderes, restricciones y terreno | Contraste de casos límite y movimiento especial |
+| R-06 | Disparo | Alcance, visión, dados físicos/digitales, revisión, aplicación de bajas | Regresión de terreno y cartas |
+| R-07 | Cuerpo a cuerpo | Ataque, símbolos, impactos, pérdidas y respuesta | Casos combinados pendientes de validación |
+| R-08 | Retiradas y evasiones | Moral, rutas, bloqueos, marismas y escape de líderes | Rendimiento y alcanzabilidad en mapas extremos |
+| R-09 | Líderes | Asociación, apoyo, comprobaciones, bajas, escape y movimiento independiente | Combinaciones con terreno y reacciones |
+| R-10 | Unidades especiales | Elefantes, estampida, carros y máquinas de guerra | Bloqueo de elefante con dos líderes: interpretación provisional |
+| R-11 | Terreno | Restricciones, modificadores, fortificaciones y marismas | Validación por tipo de terreno y combinación |
+| R-12 | Ímpetu y combate adicional | Avance, combate adicional y segundo avance; límites | Interacción con Primer golpe, marismas y objetivos |
+| R-13 | Resolución | Secuencia de decisiones, actor autenticado, revisión y repetición física; V38 impide archivo sin efectos | No demostrada la ausencia de estados sin salida |
+| R-14 | Victoria y escenario | Medallas, objetivos, líder decisivo, crecimiento de mano, reservas y salida | Trebbia y Castulo: interpretaciones provisionales; escenarios reales sin validar |
+| R-15 | Cartas básicas | Definiciones y efectos implementados en el diario, incluidas Contraataque y Primer golpe | Cotejo de edición física y FAQ; no certificación de todas las combinaciones |
+| R-16 | Erratas y aclaraciones | Correcciones versionadas, decisiones documentadas | Falta revisión normativa completa y cierre de interpretaciones provisionales |
+
+### Condiciones de salida del laboratorio
+
+- Regresión nativa del árbol candidato y del diario histórico (incluida SQLite/HTTP/SSE, aislamiento de manos, sesiones e idempotencia).
+- Importación y validación de los quince escenarios externos con materiales autorizados.
+- Comprobación de partidas completas, estados de reacción y ausencia de bloqueos; V38 no permite archivar para esquivar errores.
+- Resolver alcance de deshacer/rectificación sin revelar cartas ni permitir repetir azar; no consta deshacer general certificado.
+- Consolidar la ruta de juego del diario frente a los prototipos sintéticos, sin borrar datos históricos ni eliminar módulos todavía usados.
+- Verificación de seguridad antes de publicación, y validación de interfaz PC/móvil. No hay despliegue de producción.
+
+### Inventario de tamaño previo a esta actualización
+
+Árbol Git completo, sin truncamiento. Clasificación por ruta/extensión: pruebas `*.test.*` y ejecutores de pruebas; documentación `docs/`, `diagrams/`, Markdown y backlog; implementación restante en `packages/`, `database/` y scripts operativos; otros prototipos, datos y configuración. Bytes versionados, no LOC ni tamaño comprimido. Main comparado con el candidato V38:
+
+| Categoría | Main archivos / bytes | V38 archivos / bytes |
+| --- | ---: | ---: |
+| Implementación | 84 / 507860 | 92 / 862529 |
+| Pruebas | 96 / 866872 | 96 / 1105962 |
+| Documentación | 86 / 541921 | 87 / 576992 |
+| Otros | 5 / 16157 | 6 / 20163 |
+| Total | 271 / 1932810 | 281 / 2565646 |
+
+Las 96 entradas de pruebas incluyen ejecutores: no equivalen a 96 suites. Priorizar funcionalidad, conservar pruebas de autoridad/replay/privacidad y retirar redundancias solo tras analizar dependencias y evidencias.
 
 Inventario de escenarios de referencia: Akragas, Crimissos River, Bagradas, Ticinus River, Trebbia, Lake Trasimenus, Cannae, Dertosa (Ebro), 2nd Beneventum, Castulo, Baecula, Metaurus, Ilipa, Great Plains y Zama.
 
@@ -702,3 +725,64 @@ focales y añadió comprobaciones integradas aún no ejecutadas.
 **La regresión integral de 81 suites y pruebas nativas Windows del
 nuevo commit siguen pendientes.** No se ha desplegado el laboratorio
 ni se permite su acceso por rutas HTTP.
+
+### Consolidación de la ruta SQLite (V38)
+
+Ruta principal: API autenticada → composición SQLite → `sqlite-section-ccwb-bridge.mjs` → `applySectionHistoryLabCommand` → registro atómico de estado, evento público y firma de idempotencia → proyección privada. Los adaptadores de previsualización y propuestas V2 continúan aislados; no son una autoridad alternativa. Se sustituye la caché de un único prefijo por una caché LRU de hasta ocho partidas por conexión, con presupuesto total de cuatro millones de caracteres (4 Mi caracteres, no bytes). Se conserva la comparación íntegra de prefijos y la verificación de estado, eventos y firmas, así como la verificación posterior a una escritura nueva. Un reintento idempotente proyecta directamente el snapshot que acaba de verificar dentro de la misma transacción, sin repetir la lectura completa. Sin migración, cambio de versión de reglas ni eliminación de compatibilidad. Pendientes prueba SQLite nativa, medida de rendimiento y revisión de consumidores históricos antes de retirar adaptadores.
+
+### Consolidación de adaptadores internos de movimiento
+
+Los métodos `precheckExperimentalSectionMovement`, `precheckExperimentalSectionLeaderMovement` y `precheckExperimentalSectionMovementSequence` comparten ahora las normalizaciones de datos de `staged-sequence-request-snapshot.mjs`. La copia estable y congelada se obtiene antes de entrar en la lectura SQLite; la sesión, pertenencia y replay se verifican dentro de la misma lectura como antes. Se rechazan accessors, propiedades adicionales incluso simbólicas y arrays dispersos; no se ejecutan getters ordinarios. No hay cambio en comandos públicos, reglas o diarios. Los adaptadores de propuestas V2 y de pruebas aisladas CCRL mantienen consumidores internos: no se retiran hasta completar el grafo de dependencias y la regresión. Inventario parcial: el puente de sección importa las previsualizaciones y el ciclo de vida de propuestas V2, y la composición SQLite ofrece métodos internos que las utilizan. Las fixtures CCRL emplean una base distinta de CCWB. La existencia de pruebas de una fixture no demuestra que sea necesaria para el juego actual.
+
+### Retirada del laboratorio de combate CCRL (30/11/2026)
+
+Se retira del árbol candidato un conjunto de 16 módulos y 17 suites que implementaban una base SQLite de pruebas independiente (identificador de aplicación CCRL), preadmisión de disparos, efectos directos y acuerdo/repetición de dados de líder en fixtures. No es el diario CCWB que utiliza el navegador y no se modifica ninguna base de datos existente ni su esquema. Evidencia: búsqueda de las 16 referencias de módulo en main (resultados completos) y cotejo SHA de ambos árboles Git completos; revisión textual de los módulos, pruebas y scripts cambiados en la rama candidata. No se hallaron consumidores externos al conjunto retirado salvo el manifiesto de suites, que se actualiza. Se conservan las primitivas reglamentarias compartidas, los tests de dados, pérdidas y secuencias, las pruebas del diario de sección, SQLite CCWB, autenticación, aislamiento HTTP/SSE y replay. El manifiesto pasa de 92 a 75 suites y coincide exactamente con los archivos de pruebas restantes en el árbol previsto.
+
+Reducción por bytes de blobs: implementación 101306; pruebas 188131; total 289437. No equivale a líneas ni a número de aserciones. Los archivos retirados y su documentación histórica siguen recuperables en el commit anterior [`25a949c`](https://github.com/PedroBlanco/command-colors/tree/25a949c073c297cdf919e2b3aab40189e7a55632) y sus antecesores; no se reescribe el historial. No se ofrece migración de fixtures CCRL a partidas CCWB. RF-09 sigue pendiente de completar para dados físicos auxiliares (p. ej. comprobaciones de líder): el diario actual admite declaraciones de combate principales, pero las comprobaciones auxiliares utilizan azar del servidor. La retirada no debe interpretarse como certificación de esa funcionalidad ni como eliminación del requisito. Recuperar las ideas del experimento si son útiles, integrándolas en el único diario autoritativo, no creando otra autoridad SQLite. Pendiente regresión nativa completa.
+
+Módulos retirados:
+- `packages/ancients-rules/sqlite-reservation-lab.mjs`
+- `packages/ancients-rules/sqlite-guarded-reservation.mjs`
+- `packages/ancients-rules/sqlite-lab-direct-hit-adapter.mjs`
+- `packages/ancients-rules/sqlite-lab-direct-hit-commit.mjs`
+- `packages/ancients-rules/sqlite-leader-after-hit-fixture.mjs`
+- `packages/ancients-rules/lab-direct-hit-effect.mjs`
+- `packages/ancients-rules/ranged-block-snapshot.mjs`
+- `packages/ancients-rules/ranged-hit-commit-preflight.mjs`
+- `packages/ancients-rules/lab-leader-dice-gate.mjs`
+- `packages/ancients-rules/lab-leader-reroll-attempt-contract.mjs`
+- `packages/ancients-rules/lab-leader-reroll-consent.mjs`
+- `packages/ancients-rules/lab-leader-reroll-review-state.mjs`
+- `packages/ancients-rules/lab-physical-leader-agreement.mjs`
+- `packages/ancients-rules/lab-physical-leader-reroll-attempt.mjs`
+- `packages/ancients-rules/lab-physical-leader-reroll-review.mjs`
+- `packages/ancients-rules/lab-reroll-consent-state.mjs`
+
+Suites retiradas:
+- `packages/ancients-rules/sqlite-reservation-lab.test.mjs`
+- `packages/ancients-rules/sqlite-guarded-reservation.test.mjs`
+- `packages/ancients-rules/sqlite-dice-staging.test.mjs`
+- `packages/ancients-rules/sqlite-lab-direct-hit-adapter.test.mjs`
+- `packages/ancients-rules/sqlite-lab-direct-hit-commit.test.mjs`
+- `packages/ancients-rules/sqlite-leader-after-hit-fixture.test.mjs`
+- `packages/ancients-rules/sqlite-leader-after-hit-adapter.test.mjs`
+- `packages/ancients-rules/sqlite-official-dice-preview.test.mjs`
+- `packages/ancients-rules/sqlite-block-loss-preview.test.mjs`
+- `packages/ancients-rules/sqlite-physical-leader-agreement-adapter.test.mjs`
+- `packages/ancients-rules/lab-direct-hit-effect.test.mjs`
+- `packages/ancients-rules/ranged-hit-commit-preflight.test.mjs`
+- `packages/ancients-rules/lab-leader-dice-gate.test.mjs`
+- `packages/ancients-rules/lab-leader-reroll-consent.test.mjs`
+- `packages/ancients-rules/lab-physical-leader-agreement.test.mjs`
+- `packages/ancients-rules/lab-physical-leader-reroll-attempt.test.mjs`
+- `packages/ancients-rules/lab-physical-leader-reroll-review.test.mjs`
+
+
+## V56 — Consolidación de las previsualizaciones privadas CCWB
+
+Las cuatro entradas internas de lectura de la composición SQLite comparten `readSectionPreview`: normalización previa, snapshot WAL, resolución de sesión y pertenencia, y comprobación de diario inicializado. Conservan sus códigos de error y las peticiones específicas. Las cinco operaciones del puente que previsualizan o preparan una propuesta V2 reutilizan `withVerifiedPreview`: comprueba el bando y verifica el replay antes de proyectar, sin introducir una transacción adicional. Las operaciones de escritura conservan sus propios bloqueos y guardias; ninguna previsualización autoriza una acción ni gana acceso HTTP. Se mantienen los módulos V2 con consumidores internos y su compatibilidad histórica; no se elimina un adaptador solo porque el navegador no lo utilice. Comparación de comportamiento antiguo/nuevo: 48 casos aislados V8 con dependencias simuladas, resultados y secuencia de llamadas idénticos (incluida denegación, rollback simulado y errores de replay). No son pruebas SQLite reales; regresión nativa pendiente. Sin nuevas suites ni cambios de esquema.
+
+
+## V57 — Consolidación del candidato de integración
+
+Base V45 de #187: `8448f1765388bc6bc602aeb8a8145f91381e80f7`. Candidato funcional V56: `5f41b19ca3fc5987c45f4c08033a57e762ebe80f`, 25 commits por delante de V45, sin divergencia; 356 por delante de main `1b32dcf33c3af6c646218380ed6c43a5d7d9e0aa`. Cadena V46–V56: #189–#195, #197–#200. #196 ya estaba cerrada como alternativa. V57 actualiza documentación del candidato, sin alterar código ejecutable, reglas persistidas ni esquema. Inventario completo del árbol V56: 75 archivos .test.mjs y 75 entradas de manifiesto; cero duplicados, ausentes o no inventariados. La descarga Git directa sigue bloqueada por DNS; no hay resultado TAP integral del candidato. Las pruebas aisladas de cada PR no equivalen a regresión nativa y no deben sumarse como una única batería. Las PR antiguas #186, #181, #142, #126, #111, #108, #104, #101, #95, #79 y #27 presentan divergencia de ascendencia respecto al candidato; no se integran automáticamente ni se presume equivalencia de contenido. Mantener el candidato en borrador, sin modificar main, hasta superar validaciones nativas, escenarios, seguridad y aceptación.

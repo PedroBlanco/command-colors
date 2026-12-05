@@ -2,7 +2,25 @@
 
 Aplicación web no comercial de juegos por turnos para **dos jugadores humanos**. Primero *Command & Colors: Ancients* básico; después *Napoleonics* básico y ampliaciones.
 
-**Estado:** desarrollo experimental. Hay prototipos locales de tablero, comunicaciones HTTP y almacenamiento; **no existe todavía un juego funcional, un servicio seguro para usuarios reales ni un motor de reglas completo**.
+**Estado:** desarrollo experimental. `main` conserva la base integrada; la rama de integración de la [PR #187](https://github.com/PedroBlanco/command-colors/pull/187) reúne el candidato V57 (código funcional V56), pendiente de regresión integral, validación de escenarios y seguridad. **No es un servicio preparado para Internet.**
+
+En la rama candidata se ha retirado el laboratorio aislado de combate CCRL, sustituido como ruta de juego por el diario CCWB. La batería actual consta de 75 suites. Los apartados históricos que siguen describen incrementos anteriores, no el inventario actual. Véase [matriz de cobertura y retirada de CCRL](docs/04-matriz-reglas.md).
+
+## Candidato de integración V57 (no certificado)
+
+La rama `integration/ancients-ranged-v10` reúne V45–V56: modalidades de dados acordadas y comprobaciones físicas auxiliares, historial público verificable, correcciones de resolución, condiciones de escenarios y consolidación de previsualizaciones privadas. El protocolo de reglas persistido sigue siendo V50; V57 identifica el candidato de desarrollo, no un nuevo esquema. Los 15 documentos de escenarios básicos se prepararon fuera del repositorio y deben importarse localmente; no están instalados por defecto. No confundir la inicialización de escenarios con una partida reglamentaria completa.
+
+La regresión futura se ejecuta en PowerShell nativo con Node.js 22.16 o superior, sobre el SHA exacto de la PR #187:
+
+```powershell
+git fetch origin
+git switch --detach origin/integration/ancients-ranged-v10
+git rev-parse HEAD
+node scripts/check-test-inventory.mjs
+.\scripts\test-local.ps1 -Log .local-test-reports/v57.tap
+```
+
+La ruta del informe debe ser nueva. No se requiere ejecutar estas pruebas por parte del propietario en esta etapa. Se mantienen pendientes la regresión de las 75 suites, seguridad/privacidad SQLite–HTTP–SSE, revisión reglamentaria, importación real del lote y aceptación PC/móvil. No desplegar ni fusionar a `main` hasta cumplir los criterios.
 
 ## Primera prueba local en Windows 11 (rama `main`)
 
@@ -105,6 +123,37 @@ node scripts/browser-lab.mjs
 El primer arranque crea cuentas de prueba `alice` y `bob` con contraseñas aleatorias (mostradas una sola vez). Abrir `http://127.0.0.1:8788` en **dos perfiles de navegador diferentes** (normal/privado); las pestañas del mismo perfil comparten sesión. Consultar la [guía de uso y seguridad](docs/17-sesiones-navegador-laboratorio.md).
 
 Esta interfaz mínima **no sustituye** a la del tablero SVG de la PR #27, pendiente de validación. No incorpora reglas de movimiento ni datos oficiales.
+
+## Ancients: puente de navegador experimental (PR apilada, no disponible en main)
+
+La rama de integración introduce una **opción expresamente desactivada por defecto** para conectar el historial de cartas y movimientos reglados parciales de *Ancients* a dos jugadores autenticados en el laboratorio local. Se habilita únicamente cuando el servidor se inicia en `127.0.0.1` en modo de navegador inseguro de desarrollo y la variable `CCW_ANCIENTS_BROWSER_LAB` vale exactamente `1`.
+
+Para una futura validación en **PowerShell nativo de Windows** (no ejecutar hasta que la rama esté preparada):
+
+```powershell
+$env:CCW_ANCIENTS_BROWSER_LAB = '1'
+node scripts/browser-lab.mjs
+```
+
+Una vez que las cuentas de prueba han aceptado la invitación y la sala figura como `READY`, el propietario puede abrir **Ancients — laboratorio reglado de movimientos** y seleccionar un escenario original del catálogo del servidor. Se pueden jugar cartas de mando, asignar órdenes, mover unidades y líderes, resolver combates y reacciones y alcanzar las condiciones ordinarias de victoria. La implementación sigue siendo experimental, no una certificación reglamentaria. La interfaz muestra la propia mano, el terreno y el estado público; también actualiza la vista mediante avisos SSE privados de **solo revisiones** y conserva una consulta de recuperación aproximadamente cada 12 segundos mientras la pestaña esté visible. La selección de ruta del cliente es orientativa: la autoridad permanece en SQLite.
+
+Los tres escenarios originales incorporados al catálogo por defecto son:
+
+- **Demostración original** (`demo-v1`): seis unidades, dos líderes y el mazo experimental de 38 cartas. Se conserva sin cambios para partidas y pruebas anteriores.
+- **Encuentro en campo abierto** (`open-field-v1`): doce unidades, dos líderes, manos de 4 y 5 cartas, turno inicial B, objetivo de 5 medallas y composición de 60 cartas según el reglamento base de 2009. No es Akragas ni una reproducción de un escenario publicado.
+- **La encrucijada** (`crossroads-v1`): mismo despliegue y mazo, colina central y dos campamentos fortificados. Ocupar la colina suma una medalla temporal; conquistar el campamento contrario suma dos medallas permanentes, sin retirar el terreno. Los círculos discontinuos marcan objetivos no conquistados.
+
+El archivo [`packages/ancients-rules/scenario-catalog.mjs`](packages/ancients-rules/scenario-catalog.mjs) contiene el despliegue, tipos de tropa, terreno, sectores, reparto, primer turno y objetivos, separados del motor. El identificador de escenario debe versionarse al cambiar su despliegue. La configuración inicial completa se guarda con la partida; el replay no consulta el catálogo. Las columnas compartidas 4 y 8 (base cero) de los escenarios originales antiguos son una convención del laboratorio; en la topología oficial las divisorias solo atraviesan los hexágonos de las filas largas. No se distribuyen mapas, textos ni ilustraciones oficiales.
+
+Los objetivos territoriales son opcionales: `OCCUPY`, `CAPTURE`, `START_TURN_CAPTURE`, `MAJORITY_OCCUPY` y `START_TURN_MAJORITY_CAPTURE`. Solo cuentan unidades, no líderes solos. Las medallas se suman a las bajas y salidas puntuables y se comprueba la victoria en cada comando aceptado. Las condiciones y conquistas se conservan en el diario; no se admiten reglas arbitrarias del cliente. El formato externo admite Banda Sagrada, crecimiento de mano por turnos, bajas o puntuación total, victoria por pérdida de un líder designado, salida ordenada de unidades y la reserva específica de Trebbia (véase la guía de importación). No se implementa todavía la retirada de terreno al conquistar ni todas las variantes imaginables. Los modos nuevos de mayoría y puntuación total son opcionales, no requisitos acreditados de los quince escenarios básicos.
+
+**Importación local de escenarios:** consultar [formato, límites y procedimiento](docs/62-importacion-escenarios.md). La variable opcional `CCW_ANCIENTS_SCENARIO_DIR` permite cargar un directorio de JSON de confianza al iniciar el laboratorio. El ejemplo `scenarios/examples/ford-example-v1.json` es original y no se carga automáticamente. El formato distingue procedencia oficial, comunitaria y original; no permite reglas ejecutables. Se admite también `OFFICIAL_ODD_R_113`, con 113 hexágonos y sectores oficiales, mediante el mismo contrato. Los escenarios antiguos conservan su topología. No se distribuye el despliegue oficial en el repositorio; se puede importar desde una copia local. La validación integral sigue pendiente.
+
+El propietario recibe el catálogo en la vista ordinaria de la sala lista. El único dato de selección aceptado al inicializar es `{"scenarioId":"open-field-v1"}`; el cuerpo vacío conserva la demo anterior. No se aceptan tablero, terreno, mazo ni reglas del navegador.
+
+El transporte de este modo usa exclusivamente las rutas separadas `GET /api/matches/:uuid/ancients-lab`, `POST /api/matches/:uuid/ancients-lab/initialize` y `POST /api/matches/:uuid/ancients-lab/commands`. Estas rutas, junto con `GET /api/matches/:uuid/ancients-lab/updates` para SSE de contadores de revisión, exigen cookie, sesión vigente, membresía, control de origen para escrituras, escenario generado por el servidor y opt-in local. Las rutas genéricas de partida, comandos, eventos y SSE **siguen rechazando** las partidas privadas del laboratorio con `SECTION_LAB_INTERNAL_ONLY`. No se habilita ningún servicio en red, API pública o despliegue.
+
+**Límites:** implementación experimental local. El diario permite movimientos, combate cercano y a distancia, pérdidas, moral, retirada, evasión, reacciones, cartas especiales, victoria por medallas y objetivos territoriales. No se garantiza aún la cobertura de todas las reglas ni la corrección de sus combinaciones; no se han certificado los escenarios oficiales. No incorporar partidas ni credenciales reales. Las pruebas nativas Node/SQLite/HTTP y navegador real siguen pendientes; la PR permanece en borrador.
 
 ## Primera validación guiada (laboratorio I2)
 

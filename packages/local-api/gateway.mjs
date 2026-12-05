@@ -6,13 +6,18 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {browserConfig, cookieSession, sessionCookie, allowedBrowserRequest, validBrowserMutation} from './browser-session.mjs';
-import {startRevisionStream} from './revision-stream.mjs';
+import {startRevisionStream,startAncientsLabRevisionStream} from './revision-stream.mjs';
+import {createAncientsScenarioCatalog} from '../ancients-rules/scenario-catalog.mjs';
+import {ANCIENTS_LAB_COMMAND_FIELDS} from '../ancients-rules/section-command-fields.mjs';
 
 const MAX_BODY = 8192;
 const MAX_REVISION_STREAMS = 16;
+// Explicit opt-in; NEVER reuse generic synthetic endpoints for lab commands.
+
 const denied = (code, status = 403) => ({status, body: {code}});
 const HTML_FILE = fileURLToPath(new URL('./browser-ui.html',import.meta.url));
 const CLIENT_FILE = fileURLToPath(new URL('./browser-ui.mjs',import.meta.url));
+const COMMAND_FEEDBACK_FILE = fileURLToPath(new URL('./command-feedback.mjs',import.meta.url));
 const DECK_CONTROLS_FILE = fileURLToPath(new URL('./deck-controls.mjs',import.meta.url));
 const HEX_SELECTION_FILE = fileURLToPath(new URL('./hex-selection.mjs',import.meta.url));
 const MOVEMENT_BOARD_FILE = fileURLToPath(new URL('./movement-board-ui.mjs',import.meta.url));
@@ -23,6 +28,7 @@ const HEX_GRID_FILE = fileURLToPath(new URL('../hex-grid/hex.mjs',import.meta.ur
 // Exact same-origin allowlist: never serve arbitrary repository paths.
 const BROWSER_ASSETS = new Map([
   ['/browser-ui.mjs', CLIENT_FILE],
+  ['/command-feedback.mjs', COMMAND_FEEDBACK_FILE],
   ['/deck-controls.mjs', DECK_CONTROLS_FILE],
   ['/hex-selection.mjs', HEX_SELECTION_FILE],
   ['/movement-board-ui.mjs', MOVEMENT_BOARD_FILE],
@@ -94,10 +100,16 @@ function domainReply(result, successStatus = 200) {
  * production transport would require HTTPS and a separate full security review.
  * Legacy bearer mode (browser omitted) is retained only for earlier laboratory tests.
  */
-export function createAccessGateway({identity, invitations, getStore, browser = null, revisionPollMs = 1000} = {}) {
+export function createAccessGateway({identity, invitations, getStore, browser = null,
+  revisionPollMs = 1000, ancientsBrowserLab = false, ancientsScenarioCatalog = createAncientsScenarioCatalog()} = {}) {
   if (!identity || !invitations || typeof getStore !== 'function') throw new TypeError('Servicios requeridos');
   if (!Number.isSafeInteger(revisionPollMs) || revisionPollMs < 20) throw new TypeError('INVALID_POLL_INTERVAL');
   const config = browser === null ? null : browserConfig(browser);
+  if(typeof ancientsBrowserLab!=='boolean'||
+     (ancientsBrowserLab&&!config?.insecureLoopback))
+    throw new TypeError('ANCIENTS_LAB_LOOPBACK_ONLY');
+  if(ancientsBrowserLab&&(typeof ancientsScenarioCatalog?.list!=='function'||typeof ancientsScenarioCatalog?.setup!=='function'))
+    throw new TypeError('INVALID_ANCIENTS_SCENARIO_CATALOG');
   let revisionStreams = 0;
   return createServer(async (req, res) => {
     try {
@@ -143,6 +155,12 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
         identity.logOut(token);
         return reply(res, 200, {ok: true}, config ? {'set-cookie':sessionCookie(null,config,{clear:true})} : {});
       }
+      if (req.method === 'GET' && route === '/api/matches') {
+        if(typeof invitations.listMatches!=='function')return reply(res,404,{code:'NOT_FOUND'});
+        const result=invitations.listMatches({sessionToken:token});
+        if(result?.ok&&result.handle!==current.handle)return reply(res,503,{code:'SERVICE_UNAVAILABLE'});
+        return reply(res,...Object.values(domainReply(result)));
+      }
       if (req.method === 'POST' && route === '/api/matches') {
         const result = invitations.createMatch({sessionToken: token});
         return reply(res, ...Object.values(domainReply(result, 201)));
@@ -157,7 +175,7 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
         const result = invitations.rejectInvitation({sessionToken: token, invitationToken: body.invitationToken});
         return reply(res, ...Object.values(domainReply(result)));
       }
-      const matchRoute = /^\/api\/matches\/([0-9a-fA-F-]{36})(?:\/(invitations|commands|events|updates|deck\/initialize))?$/.exec(route);
+      const matchRoute = /^\/api\/matches\/([0-9a-fA-F-]{36})(?:\/(invitations|commands|events|updates|deck\/initialize|ancients-lab(?:\/(?:initialize|commands|updates))?))?$/.exec(route);
       if (!matchRoute) return reply(res, 404, {code: 'NOT_FOUND'});
       const [, matchId, resource] = matchRoute;
       const lobby = invitations.getMatch({sessionToken: token, matchId});
@@ -174,7 +192,8 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
         const readError = publicReadError(state);
         if (readError) return reply(res, readError.status, {code:readError.code});
         if (!state || state.matchId !== matchId) return reply(res, 503, {code: 'SERVICE_UNAVAILABLE'});
-        return reply(res, 200, {matchId, status: lobby.status, players: lobby.players, state});
+        return reply(res, 200, {matchId, status: lobby.status, players: lobby.players, state,
+          ...(ancientsBrowserLab&&actor==='A'&&state.revision===0&&!state.phase?{ancientsScenarios:ancientsScenarioCatalog.list()}: {})});
       }
       if (req.method === 'POST' && resource === 'invitations') {
         const body = await jsonRequest(req);
@@ -217,6 +236,71 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
         return reply(res, result.status, {code: result.code, ...(result.view ? {state: result.view} : {})});
       }
       if (lobby.status !== 'READY') return reply(res, 409, {code: 'MATCH_NOT_READY'});
+      if (ancientsBrowserLab && resource?.startsWith('ancients-lab')) {
+        const store=await getStore(matchId);
+        // Every read and write rechecks live membership via the SQLite store.
+        if (req.method==='GET' && resource==='ancients-lab') {
+          if(typeof store.viewExperimentalSectionHistory!=='function')
+            return reply(res,404,{code:'NOT_FOUND'});
+          const result=store.viewExperimentalSectionHistory({sessionToken:token});
+          if(result.status!==200)
+            return reply(res,result.status,{code:result.code});
+          if(result.view?.matchId!==matchId||result.view.status!=='LAB_ONLY'||result.view.you!==actor)
+            return reply(res,503,{code:'SERVICE_UNAVAILABLE'});
+          return reply(res,200,{matchId,status:lobby.status,
+            players:lobby.players,state:result.view});
+        }
+        if (req.method==='GET' && resource==='ancients-lab/updates') {
+          if(typeof store.viewExperimentalSectionHistory!=='function')
+            return reply(res,404,{code:'NOT_FOUND'});
+          const result=store.viewExperimentalSectionHistory({sessionToken:token});
+          if(result.status!==200)
+            return reply(res,result.status,{code:result.code});
+          if(result.view?.matchId!==matchId||
+             result.view.status!=='LAB_ONLY'||result.view.you!==actor)
+            return reply(res,503,{code:'SERVICE_UNAVAILABLE'});
+          if(revisionStreams>=MAX_REVISION_STREAMS)
+            return reply(res,429,{code:'TOO_MANY_STREAMS'});
+          revisionStreams++;
+          res.once('close',()=>{revisionStreams--;});
+          startAncientsLabRevisionStream({
+            res,token,matchId,identity,invitations,getStore,
+            intervalMs:revisionPollMs
+          });
+          return;
+        }
+        if (req.method==='POST' && resource==='ancients-lab/initialize') {
+          const body=await jsonRequest(req);
+          if(Object.keys(body).length!==0&&!(Object.keys(body).length===1&&Object.hasOwn(body,'scenarioId')&&typeof body.scenarioId==='string'))return reply(res,400,{code:'INVALID_SETUP'});
+          const trustedSetup=ancientsScenarioCatalog.setup(body.scenarioId);
+          if(!trustedSetup)return reply(res,400,{code:'UNKNOWN_SECTION_SCENARIO'});
+          if(typeof store.initializeExperimentalSectionHistory!=='function')
+            return reply(res,404,{code:'NOT_FOUND'});
+          const result=store.initializeExperimentalSectionHistory({
+            sessionToken:token,trustedSetup
+          });
+          return reply(res,result.status,{code:result.code});
+        }
+        if(req.method==='POST' && resource==='ancients-lab/commands'){
+          const body=await jsonRequest(req);
+          const fields=Object.hasOwn(ANCIENTS_LAB_COMMAND_FIELDS,body.type)
+            ? ANCIENTS_LAB_COMMAND_FIELDS[body.type]:null;
+          if(!fields)return reply(res,400,{code:'INVALID_SECTION_LAB_COMMAND'});
+          const expected=['type','expectedRevision','idempotencyKey',...fields];
+          if(Object.keys(body).length!==expected.length||
+             !expected.every(k=>Object.hasOwn(body,k)))
+            return reply(res,400,{code:'INVALID_SECTION_LAB_COMMAND'});
+          if(typeof store.dispatchExperimentalSectionHistory!=='function')
+            return reply(res,404,{code:'NOT_FOUND'});
+          const result=store.dispatchExperimentalSectionHistory({
+            sessionToken:token,...Object.fromEntries(expected.map(k=>[k,body[k]]))
+          });
+          // The authenticated player can fetch their current projection via
+          // GET; avoid serializing raw private state on failed writes.
+          return reply(res,result.status,{code:result.code,
+            ...(result.revision!==undefined?{revision:result.revision}:{})});
+        }
+      }
       if (req.method === 'GET' && resource === 'events') {
         const store = await getStore(matchId);
         const state = readAuthorizedState(store, actor, token);
