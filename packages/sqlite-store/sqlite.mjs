@@ -266,6 +266,18 @@ export function openSqliteComposition({file, clock = Date.now,
         ? checkActor(member, session.userId) : null;
       return actor ? {actor} : {error:{status:404,code:'NOT_FOUND'}};
     }
+    // All private previews share one authentication and membership snapshot.
+    // Normalize the untrusted request before entering this read transaction.
+    function readSectionPreview(stable,invalidCode,preview,trustedContext) {
+      if(stable===null)return {status:400,code:invalidCode};
+      return readSnapshot(() => {
+        const identity=resolveSectionLabActor(stable.sessionToken);
+        if(identity.error)return identity.error;
+        if(!hasExperimentalSectionHistory(rowOrThrow()))
+          return {status:409,code:'SECTION_LAB_NOT_INITIALIZED'};
+        return preview(identity.actor,stable,trustedContext);
+      });
+    }
     const plainLabRequest = value => value !== null && typeof value === 'object'
       && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
     // A preflight check provides a useful rejection to the caller, but it is
@@ -373,56 +385,27 @@ export function openSqliteComposition({file, clock = Date.now,
        *  server-owned unit profiles/terrain are passed separately from request.
        *  No new HTTP route, no game mutation, no raw private journal returned. */
       precheckExperimentalSectionMovement(request = {},trustedContext) {
-        const stable=snapshotStagedMovementRequest(request,'unitId');
-        if(stable===null)return {status:400,code:'INVALID_SECTION_LAB_MOVEMENT_REQUEST'};
-        return readSnapshot(() => {
-          const identity=resolveSectionLabActor(stable.sessionToken);
-          if(identity.error)return identity.error;
-          if(!hasExperimentalSectionHistory(rowOrThrow()))
-            return {status:409,code:'SECTION_LAB_NOT_INITIALIZED'};
-          return sectionHistory.previewMovement(identity.actor,stable,trustedContext);
-        });
+        return readSectionPreview(snapshotStagedMovementRequest(request,'unitId'),
+          'INVALID_SECTION_LAB_MOVEMENT_REQUEST',sectionHistory.previewMovement,trustedContext);
       },
       /** INTERNAL LAB ONLY. Preview a separately ordered leader's normal
        * movement under a single WAL snapshot of session, membership and the
        * private CCWB order journal. Never authorize movement or expose HTTP. */
       precheckExperimentalSectionLeaderMovement(request = {},trustedContext) {
-        const stable=snapshotStagedMovementRequest(request,'leaderId');
-        if(stable===null)return {status:400,code:'INVALID_SECTION_LAB_LEADER_REQUEST'};
-        return readSnapshot(() => {
-          const identity=resolveSectionLabActor(stable.sessionToken);
-          if(identity.error)return identity.error;
-          if(!hasExperimentalSectionHistory(rowOrThrow()))
-            return {status:409,code:'SECTION_LAB_NOT_INITIALIZED'};
-          return sectionHistory.previewLeaderMovement(identity.actor,stable,trustedContext);
-        });
+        return readSectionPreview(snapshotStagedMovementRequest(request,'leaderId'),
+          'INVALID_SECTION_LAB_LEADER_REQUEST',sectionHistory.previewLeaderMovement,trustedContext);
       },
       /** INTERNAL LAB ONLY: hypothetical movement sequence, read-only and
        * based on the same WAL snapshot as session, membership and replay.
        * No public route, commands, mutations or gameplay authorization. */
       precheckExperimentalSectionMovementSequence(request = {},trustedContext) {
-        const stable=snapshotStagedSequenceRequest(request);
-        if(stable===null)return {status:400,code:'INVALID_SECTION_LAB_SEQUENCE_REQUEST'};
-        return readSnapshot(() => {
-          const identity=resolveSectionLabActor(stable.sessionToken);
-          if(identity.error)return identity.error;
-          if(!hasExperimentalSectionHistory(rowOrThrow()))
-            return {status:409,code:'SECTION_LAB_NOT_INITIALIZED'};
-          return sectionHistory.previewMovementSequence(identity.actor,stable,trustedContext);
-        });
+        return readSectionPreview(snapshotStagedSequenceRequest(request),
+          'INVALID_SECTION_LAB_SEQUENCE_REQUEST',sectionHistory.previewMovementSequence,trustedContext);
       },
       /** INTERNAL, read-only: session, membership and verified order replay share WAL snapshot. */
       precheckExperimentalSectionVerifiedFootCore(request = {},trustedScenario) {
-        const stable=snapshotStagedSequenceRequest(request);
-        if(stable===null)
-          return {status:400,code:'INVALID_SECTION_LAB_FOOT_CORE_REQUEST'};
-        return readSnapshot(() => {
-          const identity=resolveSectionLabActor(stable.sessionToken);
-          if(identity.error)return identity.error;
-          if(!hasExperimentalSectionHistory(rowOrThrow()))
-            return {status:409,code:'SECTION_LAB_NOT_INITIALIZED'};
-          return sectionHistory.previewVerifiedFootCore(identity.actor,stable,trustedScenario);
-        });
+        return readSectionPreview(snapshotStagedSequenceRequest(request),
+          'INVALID_SECTION_LAB_FOOT_CORE_REQUEST',sectionHistory.previewVerifiedFootCore,trustedScenario);
       },
       /**
        * INTERNAL LAB ONLY: evaluate a future commit's admission gates under

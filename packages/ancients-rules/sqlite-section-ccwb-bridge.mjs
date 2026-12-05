@@ -229,62 +229,69 @@ export function createSqliteAncientsSectionBridge({db,matchId,getRow,atomic}={})
         officialMovementAuthorized:false,combatResolved:false});
     });
   }
+  // This helper deliberately does not authenticate sessions: callers already
+  // hold the appropriate read or writer transaction and derive the actor.
+  function withVerifiedPreview(actor,project){
+    if(!['A','B'].includes(actor))return denied(403,'FORBIDDEN');
+    const {snapshot}=verify(resultRow());
+    return project(snapshot);
+  }
   /** Verified, private CCWB snapshot. Caller MUST authenticate actor and hold
    *  the session/membership read transaction; no raw journal leaves the bridge. */
   function previewMovement(actor,request,trustedContext){
-    if(!['A','B'].includes(actor))return denied(403,'FORBIDDEN');
-    const {snapshot}=verify(resultRow());
-    const preview=precheckStagedAncientsMovement({
-      state:snapshot,actor,expectedRevision:request.expectedRevision,
-      unitId:request.unitId,path:request.path,serverContext:trustedContext
+    return withVerifiedPreview(actor,snapshot=>{
+      const preview=precheckStagedAncientsMovement({
+        state:snapshot,actor,expectedRevision:request.expectedRevision,
+        unitId:request.unitId,path:request.path,serverContext:trustedContext
+      });
+      return Object.freeze({status:200,code:'SECTION_LAB_MOVEMENT_PREVIEW',preview});
     });
-    return Object.freeze({status:200,code:'SECTION_LAB_MOVEMENT_PREVIEW',preview});
   }
   /** INTERNAL LAB ONLY: a leader was explicitly ordered by the private
    *  card journal. Never return or persist a move; no HTTP exposure. */
   function previewLeaderMovement(actor,request,trustedContext){
-    if(!['A','B'].includes(actor))return denied(403,'FORBIDDEN');
-    const {snapshot}=verify(resultRow());
-    const preview=precheckStagedAncientsLeaderMovement({
-      state:snapshot,actor,expectedRevision:request.expectedRevision,
-      leaderId:request.leaderId,path:request.path,serverContext:trustedContext
+    return withVerifiedPreview(actor,snapshot=>{
+      const preview=precheckStagedAncientsLeaderMovement({
+        state:snapshot,actor,expectedRevision:request.expectedRevision,
+        leaderId:request.leaderId,path:request.path,serverContext:trustedContext
+      });
+      return Object.freeze({status:200,code:'SECTION_LAB_LEADER_MOVEMENT_PREVIEW',preview});
     });
-    return Object.freeze({status:200,code:'SECTION_LAB_LEADER_MOVEMENT_PREVIEW',preview});
   }
   /** Read-only laboratory simulation, from a verified and authenticated
    *  private journal. The result NEVER commits candidate board positions. */
   function previewMovementSequence(actor,request,trustedContext){
-    if(!['A','B'].includes(actor))return denied(403,'FORBIDDEN');
-    const {snapshot}=verify(resultRow());
-    const preview=precheckStagedAncientsMovementSequence({
-      state:snapshot,actor,expectedRevision:request.expectedRevision,
-      actions:request.actions,serverContext:trustedContext
+    return withVerifiedPreview(actor,snapshot=>{
+      const preview=precheckStagedAncientsMovementSequence({
+        state:snapshot,actor,expectedRevision:request.expectedRevision,
+        actions:request.actions,serverContext:trustedContext
+      });
+      return Object.freeze({status:200,code:'SECTION_LAB_SEQUENCE_PREVIEW',preview});
     });
-    return Object.freeze({status:200,code:'SECTION_LAB_SEQUENCE_PREVIEW',preview});
   }
   function previewVerifiedFootCore(actor,request,trustedScenario){
-    if(!['A','B'].includes(actor))return denied(403,'FORBIDDEN');
-    const {snapshot}=verify(resultRow());
-    const preview=previewVerifiedSectionFootCore({
-      verifiedState:snapshot,actor,expectedRevision:request.expectedRevision,
-      actions:request.actions,trustedScenario
-    });
-    return Object.freeze({
-      status:200,code:'SECTION_LAB_VERIFIED_FOOT_CORE_PREVIEW',
-      preview,movementAuthorized:false,officialMovementAuthorized:false,
-      attackAuthorized:false,boardChanged:false,canCommit:false
+    return withVerifiedPreview(actor,snapshot=>{
+      const preview=previewVerifiedSectionFootCore({
+        verifiedState:snapshot,actor,expectedRevision:request.expectedRevision,
+        actions:request.actions,trustedScenario
+      });
+      return Object.freeze({
+        status:200,code:'SECTION_LAB_VERIFIED_FOOT_CORE_PREVIEW',
+        preview,movementAuthorized:false,officialMovementAuthorized:false,
+        attackAuthorized:false,boardChanged:false,canCommit:false
+      });
     });
   }
   /** The caller holds BEGIN IMMEDIATE and has authenticated membership.
    * Re-verify the complete CCWB history before constructing a V2 private
    * full-path proposal from a server-controlled synthetic scenario. */
   function proposeFootPathV2JournalStage(actor,request,trustedScenario,previousJournal){
-    if(!['A','B'].includes(actor))return denied(403,'FORBIDDEN');
-    const {snapshot}=verify(resultRow());
-    return planPrivateFootPathV2SqliteStage({
-      matchId,verifiedState:snapshot,actor,
-      expectedRevision:request.expectedRevision,actions:request.actions,
-      idempotencyKey:request.idempotencyKey,trustedScenario,previousJournal
+    return withVerifiedPreview(actor,snapshot=>{
+      return planPrivateFootPathV2SqliteStage({
+        matchId,verifiedState:snapshot,actor,
+        expectedRevision:request.expectedRevision,actions:request.actions,
+        idempotencyKey:request.idempotencyKey,trustedScenario,previousJournal
+      });
     });
   }
   return Object.freeze({initialize,view,dispatch,previewMovement,

@@ -776,3 +776,8 @@ Suites retiradas:
 - `packages/ancients-rules/lab-physical-leader-agreement.test.mjs`
 - `packages/ancients-rules/lab-physical-leader-reroll-attempt.test.mjs`
 - `packages/ancients-rules/lab-physical-leader-reroll-review.test.mjs`
+
+
+## V56 — Consolidación de las previsualizaciones privadas CCWB
+
+Las cuatro entradas internas de lectura de la composición SQLite comparten `readSectionPreview`: normalización previa, snapshot WAL, resolución de sesión y pertenencia, y comprobación de diario inicializado. Conservan sus códigos de error y las peticiones específicas. Las cinco operaciones del puente que previsualizan o preparan una propuesta V2 reutilizan `withVerifiedPreview`: comprueba el bando y verifica el replay antes de proyectar, sin introducir una transacción adicional. Las operaciones de escritura conservan sus propios bloqueos y guardias; ninguna previsualización autoriza una acción ni gana acceso HTTP. Se mantienen los módulos V2 con consumidores internos y su compatibilidad histórica; no se elimina un adaptador solo porque el navegador no lo utilice. Comparación de comportamiento antiguo/nuevo: 48 casos aislados V8 con dependencias simuladas, resultados y secuencia de llamadas idénticos (incluida denegación, rollback simulado y errores de replay). No son pruebas SQLite reales; regresión nativa pendiente. Sin nuevas suites ni cambios de esquema.
