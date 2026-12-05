@@ -2,9 +2,25 @@
 
 Aplicación web no comercial de juegos por turnos para **dos jugadores humanos**. Primero *Command & Colors: Ancients* básico; después *Napoleonics* básico y ampliaciones.
 
-**Estado:** desarrollo experimental. `main` conserva la base integrada; la rama candidata de la PR #188 incorpora el diario de juego Ancients V38, pendiente de regresión integral, validación de escenarios y seguridad. **No es un servicio preparado para Internet.**
+**Estado:** desarrollo experimental. `main` conserva la base integrada; la rama de integración de la [PR #187](https://github.com/PedroBlanco/command-colors/pull/187) reúne el candidato V57 (código funcional V56), pendiente de regresión integral, validación de escenarios y seguridad. **No es un servicio preparado para Internet.**
 
 En la rama candidata se ha retirado el laboratorio aislado de combate CCRL, sustituido como ruta de juego por el diario CCWB. La batería actual consta de 75 suites. Los apartados históricos que siguen describen incrementos anteriores, no el inventario actual. Véase [matriz de cobertura y retirada de CCRL](docs/04-matriz-reglas.md).
+
+## Candidato de integración V57 (no certificado)
+
+La rama `integration/ancients-ranged-v10` reúne V45–V56: modalidades de dados acordadas y comprobaciones físicas auxiliares, historial público verificable, correcciones de resolución, condiciones de escenarios y consolidación de previsualizaciones privadas. El protocolo de reglas persistido sigue siendo V50; V57 identifica el candidato de desarrollo, no un nuevo esquema. Los 15 documentos de escenarios básicos se prepararon fuera del repositorio y deben importarse localmente; no están instalados por defecto. No confundir la inicialización de escenarios con una partida reglamentaria completa.
+
+La regresión futura se ejecuta en PowerShell nativo con Node.js 22.16 o superior, sobre el SHA exacto de la PR #187:
+
+```powershell
+git fetch origin
+git switch --detach origin/integration/ancients-ranged-v10
+git rev-parse HEAD
+node scripts/check-test-inventory.mjs
+.\scripts\test-local.ps1 -Log .local-test-reports/v57.tap
+```
+
+La ruta del informe debe ser nueva. No se requiere ejecutar estas pruebas por parte del propietario en esta etapa. Se mantienen pendientes la regresión de las 75 suites, seguridad/privacidad SQLite–HTTP–SSE, revisión reglamentaria, importación real del lote y aceptación PC/móvil. No desplegar ni fusionar a `main` hasta cumplir los criterios.
 
 ## Primera prueba local en Windows 11 (rama `main`)
 
@@ -121,7 +137,7 @@ node scripts/browser-lab.mjs
 
 Una vez que las cuentas de prueba han aceptado la invitación y la sala figura como `READY`, el propietario puede abrir **Ancients — laboratorio reglado de movimientos** y seleccionar un escenario original del catálogo del servidor. Se pueden jugar cartas de mando, asignar órdenes, mover unidades y líderes, resolver combates y reacciones y alcanzar las condiciones ordinarias de victoria. La implementación sigue siendo experimental, no una certificación reglamentaria. La interfaz muestra la propia mano, el terreno y el estado público; también actualiza la vista mediante avisos SSE privados de **solo revisiones** y conserva una consulta de recuperación aproximadamente cada 12 segundos mientras la pestaña esté visible. La selección de ruta del cliente es orientativa: la autoridad permanece en SQLite.
 
-Los tres escenarios disponibles son:
+Los tres escenarios originales incorporados al catálogo por defecto son:
 
 - **Demostración original** (`demo-v1`): seis unidades, dos líderes y el mazo experimental de 38 cartas. Se conserva sin cambios para partidas y pruebas anteriores.
 - **Encuentro en campo abierto** (`open-field-v1`): doce unidades, dos líderes, manos de 4 y 5 cartas, turno inicial B, objetivo de 5 medallas y composición de 60 cartas según el reglamento base de 2009. No es Akragas ni una reproducción de un escenario publicado.
@@ -129,7 +145,7 @@ Los tres escenarios disponibles son:
 
 El archivo [`packages/ancients-rules/scenario-catalog.mjs`](packages/ancients-rules/scenario-catalog.mjs) contiene el despliegue, tipos de tropa, terreno, sectores, reparto, primer turno y objetivos, separados del motor. El identificador de escenario debe versionarse al cambiar su despliegue. La configuración inicial completa se guarda con la partida; el replay no consulta el catálogo. Las columnas compartidas 4 y 8 (base cero) de los escenarios originales antiguos son una convención del laboratorio; en la topología oficial las divisorias solo atraviesan los hexágonos de las filas largas. No se distribuyen mapas, textos ni ilustraciones oficiales.
 
-Los objetivos territoriales son opcionales: `OCCUPY` (medallas mientras se mantiene el número mínimo de unidades en los hexágonos), `CAPTURE` (conquista definitiva) y `START_TURN_CAPTURE` (conquista definitiva al comenzar el turno del beneficiario). Solo cuentan unidades, no líderes solos. Las medallas se suman a las bajas y se comprueba la victoria en cada comando aceptado. Las condiciones y conquistas se conservan en el diario; no se admiten reglas arbitrarias del cliente. El formato externo admite además Banda Sagrada y aumentos de la mano por turnos propios o medallas de bajas (véase la guía de importación). Pendientes: salidas de unidades para puntuar, retirada de terreno al conquistar, puntuación por mayoría relativa y excepciones particulares de escenarios oficiales.
+Los objetivos territoriales son opcionales: `OCCUPY`, `CAPTURE`, `START_TURN_CAPTURE`, `MAJORITY_OCCUPY` y `START_TURN_MAJORITY_CAPTURE`. Solo cuentan unidades, no líderes solos. Las medallas se suman a las bajas y salidas puntuables y se comprueba la victoria en cada comando aceptado. Las condiciones y conquistas se conservan en el diario; no se admiten reglas arbitrarias del cliente. El formato externo admite Banda Sagrada, crecimiento de mano por turnos, bajas o puntuación total, victoria por pérdida de un líder designado, salida ordenada de unidades y la reserva específica de Trebbia (véase la guía de importación). No se implementa todavía la retirada de terreno al conquistar ni todas las variantes imaginables. Los modos nuevos de mayoría y puntuación total son opcionales, no requisitos acreditados de los quince escenarios básicos.
 
 **Importación local de escenarios:** consultar [formato, límites y procedimiento](docs/62-importacion-escenarios.md). La variable opcional `CCW_ANCIENTS_SCENARIO_DIR` permite cargar un directorio de JSON de confianza al iniciar el laboratorio. El ejemplo `scenarios/examples/ford-example-v1.json` es original y no se carga automáticamente. El formato distingue procedencia oficial, comunitaria y original; no permite reglas ejecutables. Se admite también `OFFICIAL_ODD_R_113`, con 113 hexágonos y sectores oficiales, mediante el mismo contrato. Los escenarios antiguos conservan su topología. No se distribuye el despliegue oficial en el repositorio; se puede importar desde una copia local. La validación integral sigue pendiente.
 
