@@ -39,6 +39,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f1;border-radius
 #ancients-final{border-color:#53756e;margin:12px 0;background:#f4f8f6}
 #ancients-final h3{margin-top:0}
 #ancients-final li{margin:8px 0}
+#ancients-scenario-conditions{margin:8px 0}
+#ancients-objectives{padding-left:1.3rem;overflow-wrap:anywhere}
+#ancients-objectives li{margin:6px 0;font-size:.92rem}
 #ancients-hand{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));gap:8px;margin:8px 0}
 #ancients-hand-count{font-size:.88rem;color:#405951;margin-bottom:4px}
 .ancients-hand-card{white-space:pre-line;text-align:left;overflow-wrap:anywhere;min-height:86px;margin:0;padding:10px;border-width:2px;border-top-width:7px;line-height:1.35;font-size:.92rem;background:#fff}
@@ -175,7 +178,7 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 <p id="ancients-next-action" role="status" aria-live="polite" style="font-weight:700"></p>
 <section id="ancients-dice-mode" hidden><p id="ancients-dice-mode-status" role="status" aria-live="polite"></p><p>El cambio requiere acuerdo antes de jugar la carta. En V43 Reagrupar y Yo soy Espartaco admiten dados físicos. En V44 también se declaran los dos dados principales de estampida. En V45 también se declaran los dados adicionales de líder durante la estampida. V46 añade las comprobaciones físicas de líderes en retiradas bloqueadas de elefantes; V47, las evasiones de líderes. V48 añade los dados de marisma durante movimientos ordinarios. V49 extiende las comprobaciones físicas de marisma a retiradas, evasiones de unidades y avances de ímpetu.</p><button id="ancients-propose-dice-mode" hidden disabled>Proponer cambio</button><button id="ancients-accept-dice-mode" hidden disabled>Aceptar propuesta</button><button id="ancients-reject-dice-mode" hidden disabled>Rechazar propuesta</button><p id="ancients-dice-mode-feedback" role="status" aria-live="polite"></p></section>
 <p id="ancients-banners" role="status" aria-live="polite"></p>
-<p id="ancients-objectives" role="status" aria-live="polite"></p>
+<details id="ancients-scenario-conditions" hidden><summary>Objetivos y condiciones especiales</summary><ul id="ancients-objectives" aria-live="polite"></ul></details>
 <p id="ancients-hand-count"></p>
 <div id="ancients-hand" role="group" aria-label="Tu mano de cartas de mando"></div>
 <label>Carta de mando propia (selector alternativo)<select id="ancients-card"></select></label>
