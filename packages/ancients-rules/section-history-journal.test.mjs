@@ -3198,6 +3198,23 @@ test('V51 public history is bounded, explicit, readable and does not expose priv
  assert.ok(corrected[3].details.includes('Ruta hasta la última comprobación: (4,3) → (4,2)'));
  assert.ok(corrected[3].details.includes('Ruta de evasión hasta la baja: (3,2)'));
  assert.ok(corrected[3].details.includes('Banderas ignoradas: 1'));
+ const scenario=projectPublicSectionHistory([
+  row(1,{kind:'LAB_TURN_ENDED_WITHOUT_COMBAT',side:'A',scenarioHandGrowth:[
+   {id:'reward_a',side:'A',cards:2,hand:['PRIVATE_HAND']},
+   {id:'reward_b',side:'B',cards:1,instanceId:'PRIVATE_CARD'},
+   null,{id:'bad',side:'X',cards:1},{id:'bad',side:'A',cards:0},{id:'bad',side:'A',cards:11}]}),
+  row(2,{kind:'SCENARIO_RESERVE_DEPLOYED',side:'B',section:'LEFT',
+   placements:[{unitId:'R1',col:2,secret:'PRIVATE_PLACEMENT'},{unitId:'R2',col:3},{unitId:'R3',col:4}],leaderUnitId:'R2'}),
+  row(3,{kind:'SCENARIO_UNIT_EXITED',side:'A',unitId:'A1',leaderExited:'L1',banners:2}),
+  row(4,{kind:'UNKNOWN_SCENARIO_EVENT',side:'A',scenarioHandGrowth:[{id:'PRIVATE_REWARD',side:'A',cards:1}]}),
+  row(5,{kind:'SCENARIO_RESERVE_DEPLOYED',side:'A',section:'RIGHT',placements:[{unitId:'R4',col:10},null,{unitId:'R5',col:-1}]})
+ ]);
+ assert.deepEqual(scenario.items[0].details,['Recompensa de mano · bando A (reward_a): +2 cartas','Recompensa de mano · bando B (reward_b): +1 carta']);
+ assert.deepEqual(scenario.items[1].details,['Sector de entrada: Izquierda','Unidad de reserva R1: (3,9)','Unidad de reserva R2: (4,9)','Unidad de reserva R3: (5,9)','Unidad acompañada por el líder: R2']);
+ assert.deepEqual(scenario.items[2].details,['Unidad: A1','Medallas por salida: 2','Líder que sale con la unidad: L1']);
+ assert.deepEqual(scenario.items[3].details,[]);
+ assert.deepEqual(scenario.items[4].details,['Sector de entrada: Derecha','Unidad de reserva R4: (11,1)']);
+ assert.doesNotMatch(JSON.stringify(scenario),/PRIVATE_/);
 });
 
 test('V52 long marsh retreat completes and allows turn end without the old ten-check limit',()=>{

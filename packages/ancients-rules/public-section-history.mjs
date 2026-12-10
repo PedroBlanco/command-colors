@@ -139,7 +139,26 @@ function describe(event,corrected=false){
   }
  }
  addLoss('Dados de líder pendientes',event.leaderDiceCount);
- if(kind==='SCENARIO_UNIT_EXITED')addLoss('Medallas por salida',event.banners);
+ if(kind==='SCENARIO_RESERVE_DEPLOYED'){
+  const sector={LEFT:'Izquierda',CENTER:'Centro',RIGHT:'Derecha'};
+  if(Object.hasOwn(sector,event.section))add('Sector de entrada',sector[event.section]);
+  const row=side(event.side)==='A'?0:side(event.side)==='B'?8:null;
+  if(row!==null&&Array.isArray(event.placements))for(const p of event.placements.slice(0,3)){
+   const unit=id(p?.unitId),position=cell({col:p?.col,row});
+   if(unit&&position)add('Unidad de reserva '+unit,position);
+  }
+  add('Unidad acompañada por el líder',id(event.leaderUnitId));
+ }
+ if(kind==='SCENARIO_UNIT_EXITED'){
+  addLoss('Medallas por salida',event.banners);
+  add('Líder que sale con la unidad',id(event.leaderExited));
+ }
+ // Scenario rewards are public counts, never card definitions or instances.
+ for(const reward of Array.isArray(event.scenarioHandGrowth)?event.scenarioHandGrowth.slice(0,20):[]){
+  const beneficiary=side(reward?.side),rule=id(reward?.id),cards=count(reward?.cards);
+  if(beneficiary&&rule&&cards!==null&&cards>=1&&cards<=10)
+   add('Recompensa de mano · bando '+beneficiary+' ('+rule+')','+'+cards+(cards===1?' carta':' cartas'));
+ }
  if(event.drewCard===true)details.push('Carta robada (identidad privada)');
  if(event.deckRecycled===true)details.push('Mazo reciclado');
  for(const c of Array.isArray(event.marshChecks)?event.marshChecks:[]){
