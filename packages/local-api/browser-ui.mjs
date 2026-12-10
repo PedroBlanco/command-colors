@@ -244,6 +244,44 @@ function ancientsNextAction(state){
   return step(turn,'Consultar la fase actual.');
 }
 
+// Read-only summary of server-projected scenario conditions, not rule enforcement.
+function ancientsScenarioConditions(state){
+  if(!state)return [];
+  const name=side=>state.scenario?.factions?.[side]?state.scenario.factions[side]+' ('+side+')':'Bando '+side;
+  const modes={OCCUPY:'ocupación temporal',CAPTURE:'captura permanente',START_TURN_CAPTURE:'captura al inicio del turno',MAJORITY_OCCUPY:'mayoría relativa temporal',START_TURN_MAJORITY_CAPTURE:'conquista por mayoría al inicio del turno'};
+  const sectors={LEFT:'izquierda',CENTER:'centro',RIGHT:'derecha'};
+  const lines=[],finished=!!state.diceLab?.victory?.winner;
+  for(const o of state.victoryObjectives??[]){
+    const majority=['MAJORITY_OCCUPY','START_TURN_MAJORITY_CAPTURE'].includes(o.mode);
+    const start=['START_TURN_CAPTURE','START_TURN_MAJORITY_CAPTURE'].includes(o.mode);
+    const eligible=o.occupied>=o.minUnits&&(!majority||o.occupied>o.opponentOccupied);
+    const status=o.claimed?'conquistado permanentemente':o.active?'activo':start&&eligible&&!finished?'condición de ocupación cumplida; pendiente del inicio del turno propio':'no activo';
+    const occupancy=Number.isSafeInteger(o.occupied)?majority?'unidades propias: '+o.occupied+'; rivales: '+o.opponentOccupied+' (mín. '+o.minUnits+')':o.occupied+'/'+o.minUnits+' unidades':null;
+    lines.push(name(o.side)+' · '+(modes[o.mode]??'objetivo territorial')+' · '+o.banners+' med. · '+status+(occupancy?' · '+occupancy:'')+' · '+o.cells.map(c=>'('+(c.col+1)+','+(c.row+1)+')').join(', '));
+  }
+  for(const rule of state.scenarioLeaderLoss??[]){
+    const condition=rule.mode==='REMOVED'?'eliminado o fuera del tablero':'eliminado';
+    lines.push('Victoria especial de '+name(rule.winner)+': líder '+rule.leaderId+' '+condition+'.');
+  }
+  const exit=state.scenarioUnitExit;
+  if(exit){
+    const r=exit.rule,n=exit.exited.length;
+    lines.push(name(r.side)+' · salida de unidades por el borde enemigo (sectores '+r.sectors.map(s=>sectors[s]??s).join(', ')+') · '+r.banners+' med. por unidad · unidades salidas: '+n+'; med. obtenidas: '+n*r.banners+'.');
+  }
+  const triggers={OWN_TURN_END:'turnos propios terminados',CASUALTY_BANNERS:'medallas por bajas',VICTORY_BANNERS:'medallas totales'};
+  for(const r of state.scenarioHandGrowth??[]){
+    lines.push(name(r.side)+' · recompensa de mano: +'+r.cards+(r.cards===1?' carta':' cartas')+' al alcanzar '+r.threshold+' '+(triggers[r.trigger]??'del umbral')+' · '+(r.granted?'concedida':finished?'no concedida':'pendiente')+'.');
+  }
+  return lines;
+}
+function renderAncientsScenarioConditions(state){
+  const panel=el('ancients-scenario-conditions'),items=el('ancients-objectives');
+  const lines=ancientsScenarioConditions(state);
+  panel.hidden=!lines.length;
+  items.replaceChildren();
+  for(const line of lines){const li=document.createElement('li');li.textContent=line;items.appendChild(li);}
+}
+
 // Report only facts already present in the authenticated public projection.
 // No new persisted result, no reveal of hands or unrevealed cards.
 function ancientsFinalReport(state){
@@ -251,7 +289,7 @@ function ancientsFinalReport(state){
   if(!v?.winner)return null;
   const name=side=>state.scenario?.factions?.[side]??'Bando '+side;
   const outcome=v.winner==='DRAW'?'Empate':v.winner===state.you?'Victoria':'Derrota';
-  const reason=v.reason==='DESIGNATED_LEADER_LOST'?'Pérdida del líder decisivo.':
+  const reason=v.reason==='DESIGNATED_LEADER_LOST'?(v.winner==='DRAW'?'Ambos bandos perdieron un líder decisivo.':'Pérdida del líder decisivo.'):
     v.winner==='DRAW'?'Ambos bandos alcanzaron su objetivo de medallas.':'Se alcanzó el objetivo de medallas.';
   const scores=['A','B'].map(side=>{
     const casualties=Array.isArray(d.casualties)?d.casualties.filter(c=>c.awardedTo===side):null;
@@ -626,6 +664,7 @@ function renderAncients() {
   el('ancients-controls').hidden=!lab;
   renderAncientsFinal(lab?cached:{});
   renderAncientsHistory(lab?cached:null);
+  renderAncientsScenarioConditions(lab?cached:null);
   if(!lab){
     ancientsDraft=null;ancientsDraftScope=null;ancientsRetry=null;
     el('ancients-ranged-choice').replaceChildren();
@@ -674,9 +713,6 @@ function renderAncients() {
       ?cached.terrain.map(x=>`${terrainNames[x.kind]??'desconocido'} (${x.col+1},${x.row+1})`).join('; ')
       :'solo hexágonos despejados')+'.';
   if(cached.diceLab?.marshLast?.length)el('ancients-terrain-info').textContent+=' Última comprobación de marisma: '+cached.diceLab.marshLast.map(c=>(c.unitId??c.leaderId)+' ('+(c.cell.col+1)+','+(c.cell.row+1)+'): '+c.face+(c.blocksLost?' · un bloque perdido':'')+(c.unitEliminated?' · unidad eliminada':'')+(c.leaderFaces?.length?' · líder: '+c.leaderFaces.join(', '):'')+(c.leaderEliminated?' · líder eliminado':'')).join('; ')+'.';
-  const objectives=cached.victoryObjectives??[];
-  const modes={OCCUPY:'ocupación temporal',CAPTURE:'captura permanente',START_TURN_CAPTURE:'captura al inicio del turno',MAJORITY_OCCUPY:'mayoría relativa temporal',START_TURN_MAJORITY_CAPTURE:'conquista por mayoría al inicio del turno'};
-  el('ancients-objectives').textContent=objectives.length?'Objetivos: '+objectives.map(o=>`${o.side}: ${o.cells.map(c=>`(${c.col+1},${c.row+1})`).join(', ')} · ${o.banners} med. · ${modes[o.mode]} · ${o.claimed?'conquistado':o.active?'activo':`${o.occupied}/${o.minUnits} unidades`}${['MAJORITY_OCCUPY','START_TURN_MAJORITY_CAPTURE'].includes(o.mode)?` · ${o.occupied} propias frente a ${o.opponentOccupied} rivales (mín. ${o.minUnits})`:''}`).join('; '):'';
   const selection=cached.selectionCard;
   const clash=(cached.effectiveCardInPlay??cached.cardInPlay)==='CLASH_OF_SHIELDS',darken=!!cached.diceLab?.darken,noMove=clash||darken;
   if(cached.cardInPlay)el('ancients-status').textContent+=' · '+ancientsCardName(cached.cardInPlay);
