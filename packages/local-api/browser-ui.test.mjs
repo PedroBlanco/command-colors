@@ -77,6 +77,7 @@ async function withBrowser(run,{owner='alice'}={}) {
           ...(state.labDice?{diceLab:state.labDice}:{}),
           ...(state.labPublicHistory?{publicHistory:state.labPublicHistory}:{}),
           ...(state.labPhaseActions?{phaseActions:state.labPhaseActions}:{}),
+          ...(state.labCombatActions?{combatActions:state.labCombatActions}:{}),
           ...(state.labScenario?{scenario:state.labScenario}:{}),
           ...(state.labObjectives?{victoryObjectives:state.labObjectives}:{}),
           ...(state.labUnitExit?{scenarioUnitExit:state.labUnitExit}:{}),
@@ -606,7 +607,15 @@ test('browser: ranged plan uses server candidates, locks movement and displays d
    interpretation:{hits:1,flagsPending:1,rerolls:['SWORDS']},loss:{remainingBlocks:3},
    outcome:'DIRECT_HITS_APPLIED',blocksApplied:1,blocksRemaining:3};
  ctx.state.labDice={last:oldRoll};
+ ctx.state.labCombatActions={canRoll:false,canCancel:false};
  await ctx.element('ancients-refresh').dispatch('click');
+ assert.equal(ctx.element('ancients-roll-controls').hidden,true);
+ assert.equal(ctx.element('ancients-cancel-ranged').disabled,true);
+ ctx.state.labCombatActions={canRoll:true,canCancel:true};
+ await ctx.element('ancients-refresh').dispatch('click');
+ assert.equal(ctx.element('ancients-roll-digital').disabled,false);
+ assert.equal(ctx.element('ancients-cancel-ranged').disabled,false);
+ delete ctx.state.labCombatActions;
  assert.match(ctx.element('ancients-dice-result-title').textContent,/Última tirada.*efectos aplicados.*ataque actual aún no tiene tirada/);
  assert.equal(ctx.element('ancients-dice-faces').children[0].attributes['aria-label'],'Ligera');
  assert.equal(ctx.element('ancients-dice-rerolls').children[0].attributes['aria-label'],'Espadas');
@@ -737,4 +746,13 @@ test('browser V52: selecting the next rampage piece and authoritative phase perm
  assert.equal(ctx.element('ancients-rampage-choice').children.length,1);
  assert.equal(ctx.element('ancients-declare-rampage').disabled,true);
  assert.match(ctx.element('ancients-next-action').textContent,/Esperando al adversario.*unitA/);
+ ctx.state.labDice.rampage=null;
+ ctx.state.labDice.rampagePhysical={blocker:true,unitId:'unitB',leaderId:'L1',count:1,roller:'A',review:'AWAITING_DECLARATION',canDeclare:true};
+ await ctx.element('ancients-refresh').dispatch('click');
+ assert.equal(ctx.element('ancients-rampage-controls').hidden,false);
+ assert.equal(ctx.element('ancients-declare-rampage').disabled,false);
+ ctx.state.labDice.rampagePhysical.review='AWAITING_OPPONENT';
+ ctx.state.labDice.rampagePhysical.canDeclare=false;
+ await ctx.element('ancients-refresh').dispatch('click');
+ assert.equal(ctx.element('ancients-declare-rampage').disabled,true);
 }));
