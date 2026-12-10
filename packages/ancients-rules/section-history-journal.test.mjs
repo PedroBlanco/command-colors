@@ -3233,11 +3233,16 @@ test('V52 long marsh retreat completes and allows turn end without the old ten-c
  run('PLAY_SECTION_CARD',{cardInstanceId:s.hands.A[0].instanceId});run('ASSIGN_SECTION_ORDERS',{unitIds:['a1'],leaderIds:[]});
  assert.deepEqual(project(s,'A').phaseActions,{canEndTurn:true,canFinishMovement:true});
  assert.deepEqual(project(s,'B').phaseActions,{canEndTurn:false,canFinishMovement:false});
+ assert.deepEqual(project(s,'A').combatActions,{canRoll:false,canCancel:false});
  run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_CLOSE_LAB',{attackerId:'a1',targetId:'b1'});
  assert.deepEqual(project(s,'A').phaseActions,{canEndTurn:false,canFinishMovement:false});
+ assert.deepEqual(project(s,'A').combatActions,{canRoll:false,canCancel:false});
  run('DECLINE_SECTION_FIRST_STRIKE_LAB',{},'B');
  if(s.combatLab.plan.evadePath===null)run('CHOOSE_SECTION_UNIT_EVADE_LAB',{path:[]},'B');
+ assert.deepEqual(project(s,'A').combatActions,{canRoll:true,canCancel:false});
+ assert.deepEqual(project(s,'B').combatActions,{canRoll:false,canCancel:false});
  run('DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:['FLAG','FLAG','FLAG','MEDIUM','MEDIUM']});
+ assert.deepEqual(project(s,'A').combatActions,{canRoll:false,canCancel:false});
  run('REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true},'B');
  const route=project(s,'B').diceLab.retreat.options.find(o=>o.path.length===12&&o.blocksLost===0);
  assert.ok(route);assert.deepEqual(route.path,path);
@@ -3248,6 +3253,7 @@ test('V52 long marsh retreat completes and allows turn end without the old ten-c
   assert.deepEqual(project(s,'A').phaseActions,{canEndTurn:false,canFinishMovement:false});
   assert.equal(apply(s,cmd('END_EXPERIMENTAL_TURN',s.revision)).code,'MARSH_MOVE_PHYSICAL_DECISION_PENDING');
   assert.deepEqual(s.board,board);
+  assert.deepEqual(project(s,'A').combatActions,{canRoll:false,canCancel:false});
   run('DECLARE_SECTION_MARSH_PHYSICAL_LAB',{faces:['FLAG']});
   run('REVIEW_SECTION_MARSH_PHYSICAL_LAB',{accept:true},'B');
  }
