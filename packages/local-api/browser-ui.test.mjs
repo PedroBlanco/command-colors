@@ -80,6 +80,8 @@ async function withBrowser(run,{owner='alice'}={}) {
           ...(state.labScenario?{scenario:state.labScenario}:{}),
           ...(state.labObjectives?{victoryObjectives:state.labObjectives}:{}),
           ...(state.labUnitExit?{scenarioUnitExit:state.labUnitExit}:{}),
+          ...(state.labLeaderLoss?{scenarioLeaderLoss:state.labLeaderLoss}:{}),
+          ...(state.labHandGrowth?{scenarioHandGrowth:state.labHandGrowth}:{}),
           combatLab:{movementClosed:state.labCombatClosed,plan:state.labCombatPlan,
             candidates:state.labCombatClosed&&!state.labCombatPlan&&state.labTurn==='A'
               ?[{attackerId:'unitA',targetId:'unitB',diceCount:2}]:[]}}};
@@ -635,8 +637,24 @@ test('browser: history limit and victory block commands, but keep the match read
  assert.equal(sent(),0);
  ctx.state.labHistoryLimit=false;
  ctx.state.labScenario={title:'Prueba final',factions:{A:'Sur',B:'Norte'}};
- ctx.state.labObjectives=[{side:'A',active:true,claimed:true,banners:1,cells:[{col:2,row:7}],mode:'CAPTURE',minUnits:1}];
+ ctx.state.labObjectives=[{side:'A',active:true,claimed:true,banners:1,cells:[{col:2,row:7}],mode:'CAPTURE',minUnits:1,occupied:0},
+  {side:'B',active:false,claimed:false,banners:1,cells:[{col:3,row:4}],mode:'START_TURN_MAJORITY_CAPTURE',minUnits:2,occupied:2,opponentOccupied:1}];
+ ctx.state.labLeaderLoss=[{leaderId:'leaderA',winner:'B',mode:'REMOVED'}];
+ ctx.state.labHandGrowth=[{id:'growth',side:'A',trigger:'VICTORY_BANNERS',threshold:2,cards:1,granted:true},{id:'growth2',side:'B',trigger:'OWN_TURN_END',threshold:3,cards:2,granted:false}];
  ctx.state.labUnitExit={rule:{side:'A',sectors:['CENTER'],banners:1},exited:['exitedA']};
+ await ctx.element('ancients-refresh').dispatch('click');
+ assert.equal(ctx.element('ancients-scenario-conditions').hidden,false);
+ const conditions=()=>ctx.element('ancients-objectives').children.map(li=>li.textContent).join('\n');
+ assert.match(conditions(),/Sur \(A\).*conquistado permanentemente/);
+ assert.match(conditions(),/Norte \(B\).*pendiente del inicio del turno propio.*unidades propias: 2; rivales: 1/);
+ assert.match(conditions(),/Victoria especial de Norte \(B\): líder leaderA eliminado o fuera del tablero/);
+ assert.match(conditions(),/salida de unidades.*unidades salidas: 1; med. obtenidas: 1/);
+ assert.match(conditions(),/\+1 carta al alcanzar 2 medallas totales · concedida/);
+ assert.match(conditions(),/\+2 cartas al alcanzar 3 turnos propios terminados · pendiente/);
+ ctx.state.labObjectives[1].opponentOccupied=2;
+ await ctx.element('ancients-refresh').dispatch('click');
+ assert.match(conditions(),/Norte \(B\).*no activo.*unidades propias: 2; rivales: 2/);
+ ctx.state.labObjectives[1].opponentOccupied=1;
  ctx.state.labDice={banners:{A:3,B:1},victory:{winner:'A',targets:{A:3,B:3}},
    casualties:[{id:'lostB',side:'B',kind:'UNIT',awardedTo:'A'},{id:'lostA',side:'A',kind:'LEADER',awardedTo:'B'}]};
  await ctx.element('ancients-refresh').dispatch('click');
@@ -645,6 +663,8 @@ test('browser: history limit and victory block commands, but keep the match read
  assert.equal(ctx.element('ancients-final').hidden,false);
  assert.equal(ctx.element('ancients-final-title').textContent,'Victoria — Prueba final');
  assert.match(ctx.element('ancients-final-reason').textContent,/Vencedor: Sur/);
+ assert.doesNotMatch(conditions(),/pendiente del inicio del turno propio/);
+ assert.match(conditions(),/\+2 cartas al alcanzar 3 turnos propios terminados · no concedida/);
  assert.match(ctx.element('ancients-final-scores').children[0].textContent,/Sur.*3 \/ 3.*unidades enemigas: 1.*objetivos: 1.*salidas: 1/);
  assert.match(ctx.element('ancients-final-scores').children[1].textContent,/Norte.*1 \/ 3.*líderes enemigos: 1/);
  await ctx.element('ancients-play').dispatch('click');
@@ -657,9 +677,12 @@ test('browser: history limit and victory block commands, but keep the match read
  ctx.state.labDice.victory.winner='DRAW';
  await ctx.element('ancients-refresh').dispatch('click');
  assert.match(ctx.element('ancients-final-title').textContent,/Empate/);
+ assert.match(ctx.element('ancients-final-reason').textContent,/Ambos bandos perdieron un líder decisivo/);
  await ctx.element('logout').dispatch('click');
  assert.equal(ctx.element('ancients-final').hidden,true);
  assert.equal(ctx.element('ancients-final-scores').children.length,0);
+ assert.equal(ctx.element('ancients-scenario-conditions').hidden,true);
+ assert.equal(ctx.element('ancients-objectives').children.length,0);
  assert.equal(ctx.element('ancients-hand').children.length,0);
  assert.equal(ctx.element('ancients-hand-count').textContent,'');
  assert.equal(ctx.element('ancients-card-hint').textContent,'');
