@@ -237,7 +237,8 @@ function ancientsNextAction(state){
   if(state.phase==='AWAIT_CARD')return step(turn,'Jugar una carta de mando.');
   if(state.phase==='ASSIGN_ORDERS')return step(turn,'Asignar las órdenes de la carta.');
   if(state.phase==='LAB_RESOLUTION_PENDING'){
-    if(!c?.movementClosed||d?.moveFireMove==='SECOND')return step(turn,'Mover las unidades ordenadas o terminar la fase.');
+    if(d?.moveFireMove==='SECOND')return step(turn,'Realizar el segundo movimiento o terminar el turno.');
+    if(!c?.movementClosed)return step(turn,'Mover las unidades ordenadas o terminar la fase.');
     if(c.pendingWarriorCharges?.length)return step(turn,'Resolver las cargas obligatorias.');
     return step(turn,d?.moveFireMove==='FIRST'?'Resolver disparos o iniciar el segundo movimiento.':'Resolver combates o terminar el turno.');
   }
@@ -504,15 +505,16 @@ let ancientsCardDiceScope='';
 function renderAncientsCardDice(state){
   const escape=state?.diceLab?.escapePhysical,marsh=state?.diceLab?.marshMovePhysical;
   const p=state?.status==='LAB_ONLY'?(marsh??escape??state.cardDicePhysical):null;
+  const active=!!p&&!state.historyLimitReached&&!state.diceLab?.victory?.winner;
   el('ancients-card-dice').hidden=!p;
   el('ancients-card-dice-status').textContent=p?(marsh?'Marisma · '+(['ATTACHED_LEADER','RETREAT_LEADER'].includes(marsh.risk.kind)?'comprobación de líder '+marsh.risk.leaderId:marsh.risk.unitId??marsh.risk.leaderId)+' · hexágono '+marsh.risk.cell.col+','+marsh.risk.cell.row:escape?'Evasión del líder '+escape.leaderId+' · '+(escape.risk.terrain?'marisma':'unidad '+escape.risk.unitId)+' · paso '+escape.risk.step:p.field==='rallyFaces'?'Reagrupar':'Yo soy Espartaco')+': '+p.count+' dados. '+(p.faces?'Declaración: '+p.faces.join(', ')+'. ':'')+(p.review==='DISPUTED'?'Declaración rechazada.':p.review==='AWAITING_OPPONENT'?'Pendiente de revisión.':'Pendiente de declaración.'):'';
   const input=el('ancients-card-dice-faces');
   const scope=p?[state.matchId,state.you,state.revision].join(':'):'';
   if(ancientsCardDiceScope!==scope){input.value='';ancientsCardDiceScope=scope;}
-  input.disabled=!p?.canDeclare;
-  el('ancients-card-dice-label').hidden=!p?.canDeclare;
+  input.disabled=!active||!p.canDeclare;
+  el('ancients-card-dice-label').hidden=input.disabled;
   for(const [id,allowed] of [['declare',p?.canDeclare],['accept',p?.canReview],['reject',p?.canReview],['retry',p?.canRetry]]){
-    const button=el('ancients-card-dice-'+id);button.hidden=button.disabled=!allowed;
+    const button=el('ancients-card-dice-'+id);button.hidden=button.disabled=!active||!allowed;
   }
 }
 
@@ -848,7 +850,7 @@ function renderAncients() {
     'Atacante '+chosenAttack.attackerId+'; objetivo '+chosenAttack.targetId+'. Pulsa una unidad propia destacada y después un rival marcado, o cambia la lista. Confirma para preparar el ataque.':'';
   el('ancients-prepare-ranged').disabled=!chosenAttack;
   const dice=cached.diceLab,pending=dice?.pending,last=dice?.last;
-  el('ancients-cancel-ranged').disabled=!isTurn||!combat?.plan||!!pending||!!combat?.plan?.evadeOptions?.length||!!combat?.plan?.battleBack||!!combat?.plan?.bonusClose||!!dice?.firstStrikePending||!!dice?.firstStrikeResumed;
+  el('ancients-cancel-ranged').disabled=stopped||(cached.combatActions?!cached.combatActions.canCancel:!isTurn||!combat?.plan||!!pending||marshPending||!!dice?.escapePhysical||!!dice?.rampagePhysical||!!dice?.leaderPhysical||!!combat?.plan?.evadeOptions?.length||!!combat?.plan?.battleBack||!!combat?.plan?.bonusClose||!!dice?.firstStrikePending||!!dice?.firstStrikeResumed);
   const plan=combat?.plan;
   el('ancients-combat-status').textContent=plan
     ?`Preparación: ${plan.attackerId} → ${plan.targetId}. Distancia ${plan.distance}; movimiento ${plan.movedSteps}; ${plan.diceCount} dados (base: ${plan.baseDice}${plan.cardBonusDice?' · carta +'+plan.cardBonusDice:''}).`
@@ -873,7 +875,7 @@ function renderAncients() {
   el('ancients-unit-evade-status').textContent=dice?.unitEvadePending
     ?dice.canChooseUnitEvade?'Elige permanecer o evadir antes de la tirada.':'El defensor debe decidir antes de tirar.'
     :'';
-  const mayRoll=!!dice&&!stopped&&!marshPending&&(dice.combatSide??cached.turn)===cached.you&&!!plan&&!pending&&!dice.unitEvadePending&&!dice.firstStrikePending;
+  const mayRoll=!!dice&&!stopped&&(cached.combatActions?cached.combatActions.canRoll:!marshPending&&!dice.escapePhysical&&!dice.rampagePhysical&&!dice.leaderPhysical&&(dice.combatSide??cached.turn)===cached.you&&!!plan&&!pending&&!dice.unitEvadePending&&!dice.firstStrikePending);
   const mode=cached.diceModeAgreement?.mode;
   const digitalAllowed=mode!=='PHYSICAL',physicalAllowed=mode!=='DIGITAL';
   el('ancients-roll-digital').disabled=!mayRoll||!digitalAllowed;
@@ -1014,16 +1016,16 @@ function renderAncients() {
     option.textContent=u.unitId+' ('+(u.side===cached.you?'propia':'adversaria')+')';rampageChoice.appendChild(option);
   }
   if(rollable.some(u=>u.unitId===oldRampage))rampageChoice.value=oldRampage;
-  el('ancients-rampage-controls').hidden=!rampage&&!last?.rampage;
   const rampagePhysical=dice?.rampagePhysical,rampageIsPhysical=dice?.rampageDiceMode==='PHYSICAL';
-  const mayDeclareRampage=!stopped&&rampageIsPhysical&&(!!rampage?.canRoll||!!rampagePhysical?.canDeclare);
+  el('ancients-rampage-controls').hidden=!rampage&&!last?.rampage&&!rampagePhysical;
+  const mayDeclareRampage=!stopped&&rampageIsPhysical&&(rampagePhysical?!!rampagePhysical.canDeclare:!!rampage?.canRoll);
   rampageChoice.disabled=!!rampagePhysical||stopped||!rollable.length||orderedRampage&&!chooseRampage;
   if(rampagePhysical?.primaryFaces&&rollable.some(u=>u.unitId===rampagePhysical.unitId))rampageChoice.value=rampagePhysical.unitId;
   const rampageCount=rampagePhysical?.count??2;
   el('ancients-rampage-die-2-label').hidden=rampageCount===1;
   el('ancients-rampage-die-2').disabled=rampageCount===1||!mayDeclareRampage;
   el('ancients-rampage-die-1').disabled=!mayDeclareRampage;
-  el('ancients-roll-rampage').disabled=stopped||rampageIsPhysical||!rampage?.canRoll;
+  el('ancients-roll-rampage').disabled=stopped||rampageIsPhysical||!!rampagePhysical||!rampage?.canRoll;
   el('ancients-roll-rampage').hidden=rampageIsPhysical;
   el('ancients-rampage-physical-inputs').hidden=!mayDeclareRampage;
   el('ancients-declare-rampage').disabled=!mayDeclareRampage;
