@@ -1636,6 +1636,16 @@ function sectionPhaseActions(state,side){
   return {canEndTurn:available&&!pendingWarriorCharges(state).length,
     canFinishMovement:available&&!!c&&(!c.movementClosed||d?.moveFireMove==='FIRST')};
 }
+// Read-only permissions for the prepared combat. Match the journal guards;
+// do not change the acceptance or replay of historical commands.
+function sectionCombatActions(state,side){
+  const d=state.diceLab,p=state.combatLab?.plan;
+  const available=!!p&&state.phase==='LAB_RESOLUTION_PENDING'&&!sectionVictory(state)?.winner&&state.revision<sectionHistoryCommandLimit(state)&&
+    !(state.cardDicePhysical||d?.marshMovePhysical||d?.marshPending||d?.escapePhysical||d?.rampagePhysical||d?.leaderPhysical||
+      d?.firstStrike?.window||d?.last?.battleBackPending||d?.last?.momentum?.pending||d?.last?.momentum?.bonusPending||d?.pending);
+  return {canRoll:available&&!!d&&side===sectionCombatSide(state)&&p.evadePath!==null,
+    canCancel:available&&side===state.turn&&!d?.firstStrike?.suppress&&!p.battleBack&&!p.bonusClose&&!p.evadeOptions?.length};
+}
 export function projectSectionHistoryLab(state,side){
   assertSectionHistoryLab(state);
   if(!SIDES.includes(side))return null;
@@ -1643,6 +1653,7 @@ export function projectSectionHistoryLab(state,side){
   return Object.freeze({revision:state.revision,you:side,turn:state.turn,
     phase:state.phase, yourHand:copy(state.hands[side]),
     phaseActions:sectionPhaseActions(state,side),
+    combatActions:sectionCombatActions(state,side),
     ...(state.scenario?{scenario:copy(state.scenario)}:{}),
     ...(state.victoryObjectives?{victoryObjectives:projectScenarioObjectives(state)}:{}),
     ...(state.scenarioRules?.unitExit?{scenarioUnitExit:copy(state.scenarioRules.unitExit),
