@@ -119,13 +119,20 @@ export function importAncientsScenario(doc){
   return normalized;
 }
 
-export function createAncientsScenarioCatalog(documents=[]){
-  if(!Array.isArray(documents)||documents.length>500)fail();
+export function createAncientsScenarioCatalog(documents=[],{sourceNames}={}){
+  if(!Array.isArray(documents)||documents.length>500||
+     (sourceNames!==undefined&&(!Array.isArray(sourceNames)||sourceNames.length!==documents.length||
+       !sourceNames.every(name=>typeof name==='string'&&name.length))))fail();
   const scenarios=new Map(SCENARIOS.map(s=>[s.id,s]));
-  for(const doc of documents){
-    const s=importAncientsScenario(doc);
-    if(s.id==='demo-v1'||scenarios.has(s.id))throw Error('DUPLICATE_SCENARIO_ID: '+s.id);
-    scenarios.set(s.id,s);
+  for(const [index,doc] of documents.entries()){
+    try{
+      const s=importAncientsScenario(doc);
+      if(s.id==='demo-v1'||scenarios.has(s.id))throw Error('DUPLICATE_SCENARIO_ID: '+s.id);
+      scenarios.set(s.id,s);
+    }catch(error){
+      if(sourceNames===undefined)throw error;
+      throw new Error('SCENARIO_IMPORT_FAILED '+sourceNames[index]+': '+error.message,{cause:error});
+    }
   }
   return Object.freeze({
     list:()=>[

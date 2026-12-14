@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {checkLocalLab, LOCAL_TEST_FILES} from './check-browser-lab.mjs';
 import {verifyTestInventory} from './check-test-inventory.mjs';
-import {loadAncientsScenarioDirectory,auditAncientsScenarioDirectory} from './scenario-import.mjs';
+import {loadAncientsScenarioDirectory,auditAncientsScenarioDirectory,parseScenarioAuditArgs} from './scenario-import.mjs';
 
 test('diagnóstico es de solo lectura, no crea base ni directorios', async() => {
  const root=await mkdtemp(join(tmpdir(), 'ccw-preflight-'));
@@ -126,6 +126,18 @@ test('scenario directory imports validated JSON atomically and rejects invalid f
  assert.equal(report.scenarios[0].id,'ford-example-v1');
  assert.equal(report.scenarios[0].bytes,example.length);
  assert.match(report.scenarios[0].sha256,/^[a-f0-9]{64}$/);
+ assert.deepEqual(report.scenarios[0].initial.handSizes,{A:4,B:5});
+ assert.equal(report.scenarios[0].initial.startingSide,'B');
+ assert.equal(report.scenarios[0].initial.emptyReplayVerified,true);
+ assert.equal(report.scenarios[0].initial.initialViewsChecked,true);
+ assert.equal(Object.hasOwn(report.scenarios[0].initial,'hands'),false);
+ assert.throws(()=>auditAncientsScenarioDirectory(dir,{expectBase15:true}),/SCENARIO_BASE_15_MISMATCH.*akragas-v1/);
+ assert.deepEqual(parseScenarioAuditArgs([dir,'--expect-base-15','--expect-official','15']),{directory:dir,options:{expectBase15:true,expectedOfficialCount:15}});
+ assert.throws(()=>parseScenarioAuditArgs([dir,'--expect-base-15','--expect-official','14']),/CONFLICTING_SCENARIO_EXPECTATIONS/);
+ assert.throws(()=>parseScenarioAuditArgs([dir,'--expect-base-15','--expect-base-15']),/Uso:/);
+ await writeFile(join(dir,'invalid-schema.json'),JSON.stringify({...JSON.parse(example),schemaVersion:99}));
+ assert.throws(()=>loadAncientsScenarioDirectory(dir),/SCENARIO_IMPORT_FAILED invalid-schema.json: INVALID_SCENARIO_DOCUMENT/);
+ await rm(join(dir,'invalid-schema.json'));
  assert.throws(()=>auditAncientsScenarioDirectory(dir,{expectedOfficialCount:15}),/SCENARIO_OFFICIAL_COUNT_MISMATCH/);
  await writeFile(join(dir,'bad.json'),'{');
  assert.throws(()=>loadAncientsScenarioDirectory(dir),/SCENARIO_IMPORT_FAILED bad.json/);
