@@ -283,7 +283,7 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
         }
         if(req.method==='POST' && resource==='ancients-lab/commands'){
           const body=await jsonRequest(req);
-          const fields=Object.hasOwn(ANCIENTS_LAB_COMMAND_FIELDS,body.type)
+          const fields=typeof body.type==='string'&&Object.hasOwn(ANCIENTS_LAB_COMMAND_FIELDS,body.type)
             ? ANCIENTS_LAB_COMMAND_FIELDS[body.type]:null;
           if(!fields)return reply(res,400,{code:'INVALID_SECTION_LAB_COMMAND'});
           const expected=['type','expectedRevision','idempotencyKey',...fields];
@@ -341,6 +341,9 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
       }
       return reply(res, 404, {code: 'NOT_FOUND'});
     } catch (error) {
+      // A stream or asset may already have sent headers. Never attempt a
+      // second JSON response or retain a broken connection.
+      if(res.headersSent){res.destroy();return;}
       if (Number.isInteger(error.httpStatus)) return reply(res, error.httpStatus, {code: error.message});
       return reply(res, 503, {code: 'SERVICE_UNAVAILABLE'});
     }
