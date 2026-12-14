@@ -27,12 +27,13 @@ export function createRevisionRefresh({inspect, onError = () => {},
     throw new TypeError('INVALID_REVISION_REFRESH_OPTIONS');
   }
   let epoch = 0, pending = null, acknowledged = null, active = null;
-  let paused = false, timer = null, failures = 0;
+  let paused = false, timer = null, failures = 0, requested = false;
   const clearRetry = () => {
     if (timer !== null) {cancel(timer); timer = null;}
   };
   function pump() {
-    if (paused || active || timer !== null || pending === null || pending === acknowledged) return;
+    if (paused || active || timer !== null || (!requested && (pending === null || pending === acknowledged))) return;
+    requested = false;
     const task = {epoch, target: pending};
     active = task;
     void Promise.resolve().then(() => inspect()).then(result => {
@@ -49,6 +50,7 @@ export function createRevisionRefresh({inspect, onError = () => {},
     });
   }
   function retry() {
+    requested = true;
     failures = Math.min(failures + 1, 5);
     // A request may fail after the tab was hidden. Keep the revision queued,
     // but do not arm a retry while paused: showing the tab must retry now.
@@ -65,6 +67,14 @@ export function createRevisionRefresh({inspect, onError = () => {},
     pump();
     return true;
   }
+  // Recovery without a new revision: coalesce with any inspection already
+  // underway or queued. Do not invent revision counters or bypass backoff.
+  function request() {
+    if (active || requested) return false;
+    requested = true;
+    pump();
+    return true;
+  }
   function setPaused(value) {
     paused = Boolean(value);
     if (paused) clearRetry();
@@ -74,9 +84,10 @@ export function createRevisionRefresh({inspect, onError = () => {},
     epoch++;
     pending = null;
     acknowledged = null;
+    requested = false;
     active = null;
     failures = 0;
     clearRetry();
   }
-  return Object.freeze({notice, setPaused, reset});
+  return Object.freeze({notice, request, setPaused, reset});
 }

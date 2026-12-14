@@ -71,8 +71,8 @@ const privateScope = createPrivateViewScope();
 let movementBoard = null;
 let ancientsDraft = null;
 let ancientsDraftScope = null;
-let ancientsRetry = null;
-let ancientsWatch = null, ancientsWatchMatchId = null, ancientsWatchBusy = false;
+let ancientsRetry = null, ancientsInFlight = null;
+let ancientsWatch = null, ancientsWatchMatchId = null;
 function syncAncientsWatch(){
   const id=cached?.status==='LAB_ONLY'&&signedInHandle
     ? privateScope.capture().matchId:null;
@@ -82,13 +82,10 @@ function syncAncientsWatch(){
   }
   if(!id||ancientsWatch!==null)return;
   ancientsWatchMatchId=id;
-  ancientsWatch=setInterval(async()=>{
-    if(ancientsWatchBusy||document.hidden||cached?.status!=='LAB_ONLY'||
+  ancientsWatch=setInterval(()=>{
+    if(document.hidden||cached?.status!=='LAB_ONLY'||
        privateScope.capture().matchId!==id)return;
-    ancientsWatchBusy=true;
-    try{await inspect();}
-    catch{/* The next authenticated poll can retry; never reveal old state. */}
-    finally{ancientsWatchBusy=false;}
+    revisionRefresh.request();
   },12000); // Fallback in case a private SSE notice is missed.
   ancientsWatch.unref?.();
 }
@@ -1157,26 +1154,47 @@ async function sendAncients(type,fields={},idempotencyKey=null){
   const matchId=cached.matchId,ticket=privateScope.capture(),revision=cached.revision;
   if(cached.diceLab?.victory?.winner)throw Error('MATCH_FINISHED');
   if(cached.historyLimitReached)throw Error('SECTION_HISTORY_LIMIT_REACHED');
-  if(!await confirmCurrentSession(ticket,matchId))return false;
-  // Never attach a newer revision to fields selected from an older view.
-  if(cached?.revision!==revision)throw Error('STALE_REVISION');
-  if(cached.diceLab?.victory?.winner)throw Error('MATCH_FINISHED');
-  if(cached.historyLimitReached)throw Error('SECTION_HISTORY_LIMIT_REACHED');
-  const signature=JSON.stringify({matchId,side:cached.you,
-    revision,type,fields});
-  if(!ancientsRetry||ancientsRetry.signature!==signature){
-    ancientsRetry={signature,
-      key:idempotencyKey??crypto.randomUUID().replaceAll('-','')};
+  // Reserve this view before awaiting session: simultaneous clicks must not
+  // produce competing commands. An older view cannot lock a newer one.
+  if(ancientsInFlight?.revision===revision&&privateScope.isCurrent(ancientsInFlight.ticket,matchId))return false;
+  const flight={ticket,revision};
+  ancientsInFlight=flight;
+  try{
+    if(!await confirmCurrentSession(ticket,matchId))return false;
+    // Never attach a newer revision to fields selected from an older view.
+    if(cached?.revision!==revision)throw Error('STALE_REVISION');
+    if(cached.diceLab?.victory?.winner)throw Error('MATCH_FINISHED');
+    if(cached.historyLimitReached)throw Error('SECTION_HISTORY_LIMIT_REACHED');
+    const signature=JSON.stringify({matchId,side:cached.you,revision,type,fields});
+    if(!ancientsRetry||ancientsRetry.signature!==signature){
+      ancientsRetry={signature,key:idempotencyKey??crypto.randomUUID().replaceAll('-','')};
+    }
+    const command={type,expectedRevision:revision,idempotencyKey:ancientsRetry.key,...fields};
+    // Keep the key until an authorized newer view replaces this one, even
+    // after a successful POST if the following GET fails. Never resend
+    // automatically or clear a newer session's retry key from a late POST.
+    try{
+      await api('POST',`/api/matches/${matchId}/ancients-lab/commands`,command);
+    }catch(error){
+      if(privateScope.isCurrent(ticket,matchId)&&cached?.revision===revision){
+        if(document.hidden)revisionRefresh.setPaused(true);
+        revisionRefresh.request();
+      }
+      throw error;
+    }
+    if(!privateScope.isCurrent(ticket,matchId))return false;
+    try{await inspect();}
+    catch(error){
+      if(privateScope.isCurrent(ticket,matchId)){
+        if(document.hidden)revisionRefresh.setPaused(true);
+        revisionRefresh.request();
+      }
+      throw error;
+    }
+    return privateScope.isCurrent(ticket,matchId);
+  }finally{
+    if(ancientsInFlight===flight)ancientsInFlight=null;
   }
-  const command={type,expectedRevision:revision,
-    idempotencyKey:ancientsRetry.key,...fields};
-  // Retry the exact same command with the exact same key after transport
-  // uncertainty. Never allow a network retry to create a second movement.
-  await api('POST',`/api/matches/${matchId}/ancients-lab/commands`,command);
-  ancientsRetry=null;
-  if(!privateScope.isCurrent(ticket,matchId))return false;
-  await inspect();
-  return privateScope.isCurrent(ticket,matchId);
 }
 
 function renderDeck() {
@@ -1285,11 +1303,20 @@ function subscribeTo(matchId,kind='synthetic') {
   const active = () => updates === stream && privateScope.isCurrent(ticket,matchId) &&
     el('match-id').value.trim() === matchId;
   el('connection').textContent = 'Conectando avisos de partida…';
+  let reconnecting = false;
   stream.onopen = () => {
-    if (active()) el('connection').textContent = 'Avisos de partida conectados';
+    if (!active()) return;
+    el('connection').textContent = 'Avisos de partida conectados';
+    if (reconnecting && kind==='ancients') {
+      if (document.hidden) revisionRefresh.setPaused(true);
+      revisionRefresh.request();
+    }
+    reconnecting = false;
   };
   stream.onerror = () => {
-    if (active()) el('connection').textContent = 'Reconectando avisos de partida…';
+    if (!active()) return;
+    reconnecting = true;
+    el('connection').textContent = 'Reconectando avisos de partida…';
   };
   stream.addEventListener('revision', event => {
     // Ignore callbacks queued before logout or a match / identity switch.
@@ -1315,6 +1342,7 @@ document.addEventListener('visibilitychange', async () => {
   if (!await session() || document.hidden) return;
   // A second visibilitychange may hide the tab while the session GET awaits.
   // Never unpause based on a stale visible event.
+  if (cached?.status==='LAB_ONLY') revisionRefresh.request();
   revisionRefresh.setPaused(false);
   // A focused waiting lobby must refresh even if the SSE revision was missed.
   if (lobbyStatus === 'INVITING' && !document.hidden) {

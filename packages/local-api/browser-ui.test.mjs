@@ -756,3 +756,18 @@ test('browser V52: selecting the next rampage piece and authoritative phase perm
  await ctx.element('ancients-refresh').dispatch('click');
  assert.equal(ctx.element('ancients-declare-rampage').disabled,true);
 }));
+
+
+test('Ancients recovery after visibility and SSE reconnect works without a revision notice',()=>withBrowser(async ctx=>{
+ await ctx.element('login-form').dispatch('submit');ctx.state.lobby='READY';
+ await ctx.element('create').dispatch('click');await ctx.element('ancients-start').dispatch('click');
+ const feed=ctx.feeds.at(-1),reads=()=>ctx.requests.filter(r=>r.path===`/api/matches/${MATCH}/ancients-lab`).length;
+ const before=reads();feed.onopen();await nextTurn();assert.equal(reads(),before);
+ ctx.document.hidden=true;await ctx.document.dispatch('visibilitychange');
+ ctx.state.labRevision=1;feed.onerror();feed.onopen();await nextTurn();assert.equal(reads(),before);
+ ctx.document.hidden=false;await ctx.document.dispatch('visibilitychange');await nextTurn();
+ assert.equal(reads(),before+1);
+ ctx.state.labRevision=2;feed.onerror();feed.onopen();await nextTurn();assert.equal(reads(),before+2);
+ await ctx.element('logout').dispatch('click');feed.onerror();feed.onopen();await nextTurn();
+ assert.equal(reads(),before+2);
+}));

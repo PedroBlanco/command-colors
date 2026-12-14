@@ -135,3 +135,18 @@ test('hiding while an in-flight inspection rejects preserves revision without hi
   assert.equal(seen.length,2);
   assert.equal(inbox.notice('4:2'),false);
 });
+
+
+test('recovery without a revision coalesces, respects visibility and retries',async()=>{
+  const time=clock(),seen=[],inbox=createRevisionRefresh({inspect:async()=>{seen.push(1);return seen.length!==1;},schedule:time.schedule,cancel:time.cancel});
+  inbox.setPaused(true);
+  assert.equal(inbox.request(),true);assert.equal(inbox.request(),false);
+  inbox.notice('5:2');await flush();assert.equal(seen.length,0);
+  inbox.setPaused(false);await flush();assert.equal(seen.length,1);
+  assert.equal(time.timers.size,1);assert.equal(inbox.request(),false);
+  time.fire();await flush();assert.equal(seen.length,2);
+  assert.equal(inbox.notice('5:2'),false);
+  assert.equal(inbox.request(),true);await flush();assert.equal(seen.length,3);
+  inbox.setPaused(true);inbox.request();inbox.reset();inbox.setPaused(false);await flush();
+  assert.equal(seen.length,3);
+});
