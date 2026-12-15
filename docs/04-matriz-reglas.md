@@ -811,3 +811,8 @@ Ambos flujos SSE cierran la conexión cuando `write()` indica contrapresión, en
 | Operación | Distinguir RC local de despliegue. Antes de Internet: lanzador no experimental, identidad real, HTTPS, operación, backup y recuperación verificados. No publicar el laboratorio loopback. |
 
 DNS impide descargar el árbol completo o ZIP en el contenedor. No se dispone de los 15 JSON privados. No declarar RC1 aceptada, fusionar main ni desplegar mientras falten evidencias. No iniciar Napoleonics. No se pide validación interactiva al usuario en esta etapa.
+
+
+## V65 — Protección de proyecciones genéricas y reapertura de partida finalizada
+
+Recuperación selectiva de la protección pendiente de #104 (no se fusiona su rama divergente): las denegaciones 401/404 prevalecen frente al marcador LAB_ONLY, las mutaciones con denegaciones de sesión, pertenencia o modo no serializan vistas y las vistas genéricas deben corresponder tanto a la partida como al bando autenticado. Se conserva la proyección propia para errores de juego como STALE_REVISION. No cambia el diario ni la aceptación de comandos reglamentarios. Se amplían dos suites existentes: HTTP con adaptadores erróneos y recorrido de reservas/salida/victoria con cierre de la conexión SQLite y reapertura real, sin reutilizar la composición inicial. No es una partida completa de combate ni validación del navegador. Las suites integrales aún no se han ejecutado. SEC-001 (#94) sigue abierto.

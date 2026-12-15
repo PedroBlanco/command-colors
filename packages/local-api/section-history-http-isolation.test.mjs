@@ -38,8 +38,22 @@ async function availablePort(){
 }
 async function fixture(work){
   const dir=mkdtempSync(join(tmpdir(),'ccw-http-lab-isolation-'));
-  const app=openSqliteComposition({file:join(dir,'lab.sqlite')});
+  const file=join(dir,'lab.sqlite');
+  let app=openSqliteComposition({file});
   const servers=[];
+  async function closeServers(){
+    while(servers.length){
+      const srv=servers.pop();
+      srv.closeAllConnections?.();
+      await new Promise(resolve=>srv.close(()=>resolve()));
+    }
+  }
+  async function reopen(){
+    await closeServers();
+    app.close();
+    app=null;
+    app=openSqliteComposition({file});
+  }
   try {
     for(const handle of ['alice','bob','outsider'])
       assert.equal((await app.identity.provisionAccount({handle,password:PASSWORD})).ok,true);
@@ -64,13 +78,10 @@ async function fixture(work){
       servers.push(srv);
       return {origin,srv};
     };
-    return await work({app,tokens,matchId:created.matchId,start});
+    return await work({app,tokens,matchId:created.matchId,start,reopen});
   } finally {
-    for(const srv of servers.reverse()){
-      srv.closeAllConnections?.();
-      await new Promise(resolve=>srv.close(()=>resolve()));
-    }
-    app.close();
+    await closeServers();
+    app?.close();
     rmSync(dir,{recursive:true,force:true,maxRetries:12,retryDelay:100});
   }
 }
@@ -639,7 +650,7 @@ test('HTTP: imported scenario selected by owner survives a server without the ca
 }));
 
 // Original synthetic configuration; no published scenario deployments.
-test('HTTP: reserve entry and scenario exit persist through SQLite and conclude the match',()=>fixture(async({matchId,start})=>{
+test('HTTP: reserve entry and scenario exit persist through SQLite and conclude the match',()=>fixture(async({matchId,start,reopen})=>{
  const c=createAncientsScenarioSetup('open-field-v1');
  c.scenario={id:'reserve-exit-http-v1',title:'Fixture',deckId:'ancients-base-2009',geometry:OFFICIAL_BOARD_GEOMETRY,provenance:{kind:'ORIGINAL',source:'test'},factions:{A:'South',B:'North'}};
  c.sectorCells=officialSectorCells();c.startingSide='A';c.handSizes={A:4,B:5};
@@ -679,9 +690,13 @@ test('HTTP: reserve entry and scenario exit persist through SQLite and conclude 
  const final=await view('A');
  assert.equal(final.diceLab.victory.winner,'A');assert.equal(final.diceLab.banners.A,1);
  assert.equal(final.board.some(u=>u.id==='a1'),false);
+ await reopen(); // close the original listeners AND SQLite; reconstruct through a fresh connection
  const second=await start({browser:true,ancientsBrowserLab:true});
  assert.deepEqual(await view('A',second.origin),final);
- assert.equal((await view('B',second.origin)).diceLab.victory.winner,'A');
- const denied=await request('A','/commands',{type:'END_EXPERIMENTAL_TURN',expectedRevision:revision,idempotencyKey:'scenario_finished'});
+ const restoredB=await view('B',second.origin);
+ assert.equal(restoredB.diceLab.victory.winner,'A');
+ assert.equal(restoredB.revision,revision);
+ assert.deepEqual(restoredB.publicHistory,final.publicHistory);
+ const denied=await request('A','/commands',{type:'END_EXPERIMENTAL_TURN',expectedRevision:revision,idempotencyKey:'scenario_finished'},second.origin);
  assert.equal(denied.status,409);assert.equal(denied.body.code,'MATCH_FINISHED');
 }));

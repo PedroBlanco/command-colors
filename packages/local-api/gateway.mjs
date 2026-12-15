@@ -9,6 +9,7 @@ import {browserConfig, cookieSession, sessionCookie, allowedBrowserRequest, vali
 import {startRevisionStream,startAncientsLabRevisionStream} from './revision-stream.mjs';
 import {createAncientsScenarioCatalog} from '../ancients-rules/scenario-catalog.mjs';
 import {ANCIENTS_LAB_COMMAND_FIELDS} from '../ancients-rules/section-command-fields.mjs';
+import {publicReadError,matchesPublicActor,publicMutationReply} from './public-response-policy.mjs';
 
 const MAX_BODY = 8192;
 const MAX_REVISION_STREAMS = 16;
@@ -77,13 +78,6 @@ function readAuthorizedState(store, actor, sessionToken) {
   return typeof store.viewForSession === 'function'
     ? store.viewForSession({sessionToken})
     : store.view(actor,{denyExperimentalLab:true});
-}
-function publicReadError(result) {
-  if (result?.code === 'SECTION_LAB_INTERNAL_ONLY' || result?.status === 'LAB_ONLY')
-    return {status:409,code:'SECTION_LAB_INTERNAL_ONLY'};
-  if (result?.code === 'UNAUTHENTICATED') return {status:401,code:'UNAUTHENTICATED'};
-  if (result?.code === 'NOT_FOUND') return {status:404,code:'NOT_FOUND'};
-  return null;
 }
 function domainReply(result, successStatus = 200) {
   if (result?.ok) return {status: successStatus, body: result};
@@ -191,7 +185,7 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
         const state = readAuthorizedState(store, actor, token);
         const readError = publicReadError(state);
         if (readError) return reply(res, readError.status, {code:readError.code});
-        if (!state || state.matchId !== matchId) return reply(res, 503, {code: 'SERVICE_UNAVAILABLE'});
+        if (!matchesPublicActor(state,matchId,actor)) return reply(res, 503, {code: 'SERVICE_UNAVAILABLE'});
         return reply(res, 200, {matchId, status: lobby.status, players: lobby.players, state,
           ...(ancientsBrowserLab&&actor==='A'&&state.revision===0&&!state.phase?{ancientsScenarios:ancientsScenarioCatalog.list()}: {})});
       }
@@ -208,7 +202,7 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
           const state = readAuthorizedState(store, actor, token);
           const readError = publicReadError(state);
           if (readError) return reply(res, readError.status, {code:readError.code});
-          if (!state || state.matchId !== matchId)
+          if (!matchesPublicActor(state,matchId,actor))
             return reply(res, 503, {code:'SERVICE_UNAVAILABLE'});
         }
         if (revisionStreams >= MAX_REVISION_STREAMS) return reply(res, 429, {code: 'TOO_MANY_STREAMS'});
@@ -230,10 +224,7 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
         const result = typeof store.initializeCommandDeckForSession === 'function'
           ? await store.initializeCommandDeckForSession({sessionToken:token})
           : await store.initializeCommandDeck(actor);
-        // Never return a private deck projection belonging to another match.
-        if (result.view && result.view.matchId !== matchId)
-          return reply(res, 503, {code:'SERVICE_UNAVAILABLE'});
-        return reply(res, result.status, {code: result.code, ...(result.view ? {state: result.view} : {})});
+        return reply(res,...publicMutationReply(result,matchId,actor));
       }
       if (lobby.status !== 'READY') return reply(res, 409, {code: 'MATCH_NOT_READY'});
       if (ancientsBrowserLab && resource?.startsWith('ancients-lab')) {
@@ -306,7 +297,7 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
         const state = readAuthorizedState(store, actor, token);
         const readError = publicReadError(state);
         if (readError) return reply(res, readError.status, {code:readError.code});
-        if (!state || state.matchId !== matchId) return reply(res, 503, {code:'SERVICE_UNAVAILABLE'});
+        if (!matchesPublicActor(state,matchId,actor)) return reply(res, 503, {code:'SERVICE_UNAVAILABLE'});
         // Recheck the lab mode inside the event read's own SQLite snapshot:
         // another writer can activate the lab after store.view(actor).
         const events = typeof store.publicEventsForSession === 'function'
@@ -326,7 +317,7 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
         const state = readAuthorizedState(store, actor, token);
         const readError = publicReadError(state);
         if (readError) return reply(res, readError.status, {code:readError.code});
-        if (!state || state.matchId !== matchId) return reply(res, 503, {code:'SERVICE_UNAVAILABLE'});
+        if (!matchesPublicActor(state,matchId,actor)) return reply(res, 503, {code:'SERVICE_UNAVAILABLE'});
         const command = {type:body.type,
           expectedRevision:body.expectedRevision, idempotencyKey:body.idempotencyKey,
           cardRef:body.cardRef, unitIds:body.unitIds,
@@ -336,8 +327,7 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
         const result = typeof store.dispatchForSession === 'function'
           ? await store.dispatchForSession({sessionToken:token,...command})
           : await store.dispatch({actor,...command});
-        if (result.view && result.view.matchId !== matchId) return reply(res, 503, {code: 'SERVICE_UNAVAILABLE'});
-        return reply(res, result.status, {code: result.code, ...(result.view ? {state: result.view} : {})});
+        return reply(res,...publicMutationReply(result,matchId,actor));
       }
       return reply(res, 404, {code: 'NOT_FOUND'});
     } catch (error) {
