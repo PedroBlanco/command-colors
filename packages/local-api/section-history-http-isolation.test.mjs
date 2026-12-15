@@ -36,7 +36,7 @@ async function availablePort(){
   await new Promise(resolve=>server.close(resolve));
   return port;
 }
-async function fixture(work){
+async function fixture(work,{createReadyMatch=true}={}){
   const dir=mkdtempSync(join(tmpdir(),'ccw-http-lab-isolation-'));
   const file=join(dir,'lab.sqlite');
   let app=openSqliteComposition({file});
@@ -60,12 +60,16 @@ async function fixture(work){
     const tokens={};
     for(const handle of ['alice','bob','outsider'])
       tokens[handle]=(await app.identity.logIn({handle,password:PASSWORD})).token;
-    const created=app.invitations.createMatch({sessionToken:tokens.alice});
-    const invited=app.invitations.issueInvitation({sessionToken:tokens.alice,
-      matchId:created.matchId,targetHandle:'bob'});
-    assert.equal(app.invitations.acceptInvitation({
-      sessionToken:tokens.bob,invitationToken:invited.token
-    }).ok,true);
+    let matchId;
+    if(createReadyMatch){
+      const created=app.invitations.createMatch({sessionToken:tokens.alice});
+      matchId=created.matchId;
+      const invited=app.invitations.issueInvitation({sessionToken:tokens.alice,
+        matchId,targetHandle:'bob'});
+      assert.equal(app.invitations.acceptInvitation({
+        sessionToken:tokens.bob,invitationToken:invited.token
+      }).ok,true);
+    }
     const start=async({browser=false,revisionPollMs=30,storeFactory=app.getStore,
       ancientsBrowserLab=false,ancientsScenarioCatalog=undefined}={})=>{
       const port=await availablePort();
@@ -78,7 +82,7 @@ async function fixture(work){
       servers.push(srv);
       return {origin,srv};
     };
-    return await work({app,tokens,matchId:created.matchId,start,reopen});
+    return await work({app,tokens,matchId,start,reopen});
   } finally {
     await closeServers();
     app?.close();
@@ -650,7 +654,7 @@ test('HTTP: imported scenario selected by owner survives a server without the ca
 }));
 
 // Original synthetic configuration; no published scenario deployments.
-test('HTTP: reserve entry and scenario exit persist through SQLite and conclude the match',()=>fixture(async({matchId,start,reopen})=>{
+test('HTTP: invitation, reserve entry, victory and real SQLite reopen',()=>fixture(async({start,reopen})=>{
  const c=createAncientsScenarioSetup('open-field-v1');
  c.scenario={id:'reserve-exit-http-v1',title:'Fixture',deckId:'ancients-base-2009',geometry:OFFICIAL_BOARD_GEOMETRY,provenance:{kind:'ORIGINAL',source:'test'},factions:{A:'South',B:'North'}};
  c.sectorCells=officialSectorCells();c.startingSide='A';c.handSizes={A:4,B:5};
@@ -664,10 +668,26 @@ test('HTTP: reserve entry and scenario exit persist through SQLite and conclude 
  const catalog={list:()=>[{id:c.scenario.id,title:c.scenario.title}],setup:id=>id===c.scenario.id?c:null};
  const {origin}=await start({browser:true,ancientsBrowserLab:true,ancientsScenarioCatalog:catalog});
  const login=async(handle)=>{const res=await fetch(origin+'/api/session',{method:'POST',headers:{origin,'x-ccw-request':'1','content-type':'application/json'},body:JSON.stringify({handle,password:PASSWORD})});assert.equal(res.status,200);return res.headers.get('set-cookie').split(';')[0];};
- const cookies={A:await login('alice'),B:await login('bob')};
- const lab='/api/matches/'+matchId+'/ancients-lab';
+ const cookies={A:await login('alice'),B:await login('bob'),C:await login('outsider')};
+ const lobby=async(side,path,body)=>{
+  const res=await fetch(origin+path,{method:body===undefined?'GET':'POST',
+   headers:{cookie:cookies[side],...(body===undefined?{}:{origin,'x-ccw-request':'1','content-type':'application/json'})},
+   ...(body===undefined?{}:{body:JSON.stringify(body)})});
+  return {status:res.status,body:await res.json()};
+ };
+ const created=await lobby('A','/api/matches',{});
+ assert.equal(created.status,201);
+ const matchId=created.body.matchId,match='/api/matches/'+matchId;
+ assert.equal((await lobby('B',match)).status,404);
+ const invitation=await lobby('A',match+'/invitations',{targetHandle:'bob'});
+ assert.equal(invitation.status,201);
+ assert.equal((await lobby('C','/api/invitations/accept',{invitationToken:invitation.body.token})).status,404);
+ assert.equal((await lobby('B','/api/invitations/accept',{invitationToken:invitation.body.token})).status,200);
+ const lab=match+'/ancients-lab';
  const request=async(side,path='',body,base=origin)=>{const res=await fetch(base+lab+path,{method:body?'POST':'GET',headers:{cookie:cookies[side],...(body?{origin:base,'x-ccw-request':'1','content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:res.status,body:await res.json()};};
+ assert.equal((await request('B','/initialize',{scenarioId:c.scenario.id})).status,403);
  assert.equal((await request('A','/initialize',{scenarioId:c.scenario.id})).status,201);
+ assert.equal((await request('C')).status,404);
  const view=async(side,base=origin)=>{const r=await request(side,'',undefined,base);assert.equal(r.status,200);return r.body.state;};
  let revision=0;
  const run=async(side,type,fields={})=>{const r=await request(side,'/commands',{type,expectedRevision:revision,idempotencyKey:'scenario_http_'+revision,...fields});assert.equal(r.status,200,type+': '+r.body.code);assert.equal(r.body.revision,++revision);};
@@ -699,4 +719,5 @@ test('HTTP: reserve entry and scenario exit persist through SQLite and conclude 
  assert.deepEqual(restoredB.publicHistory,final.publicHistory);
  const denied=await request('A','/commands',{type:'END_EXPERIMENTAL_TURN',expectedRevision:revision,idempotencyKey:'scenario_finished'},second.origin);
  assert.equal(denied.status,409);assert.equal(denied.body.code,'MATCH_FINISHED');
-}));
+ assert.equal((await request('C','',undefined,second.origin)).status,404);
+},{createReadyMatch:false}));
