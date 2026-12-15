@@ -117,7 +117,26 @@ test('launcher real: primera ejecución, dos jugadores, cierre y reinicio sin pe
       cookie: a, body: {type: 'pass_demo_turn', expectedRevision: 0, idempotencyKey: 'launcher_recover_001'}
     });
     assert.equal(cmd.status, 200);
-    await stopLab(first.child);
+    // On POSIX a real signal invokes the launcher's graceful shutdown handler.
+    // Windows child.kill() terminates the child instead of delivering SIGTERM,
+    // so its existing persistence/reopen coverage remains, without claiming
+    // that it verifies the signal handler.
+    if(process.platform!=='win32'){
+      const controller=new AbortController();
+      try{
+        const stream=await fetch(first.origin+`/api/matches/${id}/updates`,{
+          headers:{cookie:a},signal:controller.signal
+        });
+        assert.equal(stream.status,200);
+        assert.match(stream.headers.get('content-type'),/text\/event-stream/);
+        const reader=stream.body.getReader();
+        assert.equal((await reader.read()).done,false);
+        await stopLab(first.child);
+        assert.equal(first.child.exitCode,0);
+        assert.equal(first.child.signalCode,null);
+        // Keep the stream open until the child has actually exited.
+      }finally{controller.abort();}
+    }else await stopLab(first.child);
     first = null;
     second = await startLab(file, await unusedPort());
     assert.deepEqual(second.passwords, {}); // credentials shown only during initial provisioning
