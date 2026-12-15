@@ -791,3 +791,23 @@ Base V45 de #187: `8448f1765388bc6bc602aeb8a8145f91381e80f7`. Candidato funciona
 ## V63 — Endurecimiento de transporte y privacidad SSE
 
 Ambos flujos SSE cierran la conexión cuando `write()` indica contrapresión, en vez de seguir acumulando avisos. El cliente recupera la revisión duradera al reconectar. El SSE genérico rechaza revisiones negativas y proyecciones con bando explícitamente ajeno; si solo hay adaptador histórico por actor, vuelve a comprobar sesión y pertenencia después de la búsqueda asíncrona del almacén. El flujo Ancients sigue exigiendo su vista autenticada en SQLite y no publica manos ni estado. El gateway exige que el tipo de comando Ancients sea cadena y destruye respuestas rotas si las cabeceras ya se enviaron. Se conserva el límite global de 16 flujos; sin rutas, dependencias o esquemas nuevos. No sustituye una auditoría de seguridad de producción. Pendiente regresión integral y prueba HTTP real.
+
+
+## V64 — Preparación de RC1 (15/12/2026)
+
+#187 avanzó de V57 a V63 por fast-forward: 12 commits, 16 archivos, main intacta. #201 reconocida como fusionada por GitHub; #202–#206 cerradas por ascendencia comprobada (0 commits exclusivos), no como fusiones independientes. Ramas conservadas. Las otras 42 PR inicialmente abiertas presentan divergencia respecto a V63; no se presume equivalencia de contenido ni se cierran. V64 (#207) habilita `CCW_ANCIENTS_EXPECT_BASE_15=1` para rechazar un lote incompleto antes de SQLite, usando el mismo catálogo auditado que el servidor empleará. No cambia reglas, comandos, esquema ni diarios. Módulo de identidad/configuración: prueba nativa focal 12/12, Node 22.16.0, blob Git `ba616a4518108fcaed967937d6ffc59e67607d86`, TAP SHA-256 `461c2ef4b4c3abee854327f8329938f6a1cf9fa306cd6f19b16aba036d74e9f1`. Metadatos sintéticos, sin motor ni SQLite. Pruebas reales de importador/lanzador pendientes. 75 suites, sin añadir suites. #93 cerrada; SEC-001 se sigue en #94 (abierta). #97, #20 y #21 abiertas.
+
+### Puertas de aceptación de RC1 (pendientes de evidencia)
+
+| Puerta | Evidencia exigida |
+|---|---|
+| Árbol reproducible | SHA exacto; inventario sin discrepancias; 75 suites nativas, sin fallos y skips justificados; log TAP y SHA-256. |
+| Escenarios | Lote privado de 15 IDs oficiales, auditoría inicial y cotejo con edición y reglas especiales; sin publicar contenido licenciado. |
+| Partida completa | Dos actores autenticados desde invitación e inicialización hasta victoria; cartas, órdenes, movimiento, combate, reacciones, fin de turno y resultado. Ambos modos de dados y excepciones representativas. |
+| Persistencia | Reapertura, revisión monotónica, replay e idempotencia; concurrencia real y restauración desde copia en SQLite. |
+| Seguridad (#94, #97) | HTTP/SSE/SQLite reales; aislamiento de manos, pertenencia, revocación, no exposición de rutas experimentales y rechazo de comandos ilegales. |
+| Rectificaciones (#20) | Alcance de compensación y consenso documentado; impedir reversión unilateral de información revelada o azar. Las operaciones no soportadas se deniegan sin alterar partida. |
+| Interfaz | Flujo completo escritorio/móvil, recuperación de conexión y controles de actor/fase. |
+| Operación | Distinguir RC local de despliegue. Antes de Internet: lanzador no experimental, identidad real, HTTPS, operación, backup y recuperación verificados. No publicar el laboratorio loopback. |
+
+DNS impide descargar el árbol completo o ZIP en el contenedor. No se dispone de los 15 JSON privados. No declarar RC1 aceptada, fusionar main ni desplegar mientras falten evidencias. No iniciar Napoleonics. No se pide validación interactiva al usuario en esta etapa.

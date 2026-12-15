@@ -13,6 +13,12 @@ import {fileURLToPath} from 'node:url';
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const launcher = join(root, 'scripts', 'browser-lab.mjs');
 const headers = origin => ({'origin': origin, 'x-ccw-request': '1', 'content-type': 'application/json'});
+// Isolate synthetic tests from private scenario paths and RC1 mode.
+function launcherEnv(port){
+  const env={...process.env,CCW_LAB_PORT:String(port)};
+  for(const key of ['CCW_ANCIENTS_BROWSER_LAB','CCW_ANCIENTS_SCENARIO_DIR','CCW_ANCIENTS_EXPECT_BASE_15'])delete env[key];
+  return env;
+}
 
 async function unusedPort() {
   const server = createServer();
@@ -26,7 +32,7 @@ async function unusedPort() {
 async function startLab(file, port) {
   const origin = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, [launcher, file], {
-    cwd: root, env: {...process.env, CCW_LAB_PORT: String(port)},
+    cwd: root, env: launcherEnv(port),
     windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']
   });
   let stdout = '', settled = false;
@@ -140,7 +146,7 @@ test('launcher: puerto ocupado no crea una base sin credenciales recuperables', 
   const port = blocker.address().port;
   try {
     const result = spawnSync(process.execPath, [launcher, file], {
-      cwd: root, env: {...process.env, CCW_LAB_PORT: String(port)},
+      cwd: root, env: launcherEnv(port),
       windowsHide: true, encoding: 'utf8', timeout: 8000
     });
     assert.notEqual(result.status, 0);
@@ -157,7 +163,7 @@ test('launcher: el modo RC1 rechaza un lote básico ausente o incompleto antes d
   const file=join(dir,'must-not-exist.sqlite');
   try{
     for(const [scenarioDir,error] of [['',/INVALID_SCENARIO_DIRECTORY|SCENARIO_BASE_15_DIRECTORY_REQUIRED/],[dir,/SCENARIO_BASE_15_MISMATCH/]]){
-      const env={...process.env,CCW_LAB_PORT:String(await unusedPort()),
+      const env={...launcherEnv(await unusedPort()),
         CCW_ANCIENTS_BROWSER_LAB:'1',CCW_ANCIENTS_EXPECT_BASE_15:'1'};
       delete env.CCW_ANCIENTS_SCENARIO_DIR;
       if(scenarioDir)env.CCW_ANCIENTS_SCENARIO_DIR=scenarioDir;
