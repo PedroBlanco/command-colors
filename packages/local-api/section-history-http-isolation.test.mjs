@@ -653,20 +653,7 @@ test('HTTP: imported scenario selected by owner survives a server without the ca
  assert.deepEqual((await view(second.origin,alice)).state,a);
 }));
 
-// Original synthetic configuration; no published scenario deployments.
-test('HTTP: invitation, reserve entry, victory and real SQLite reopen',()=>fixture(async({start,reopen})=>{
- const c=createAncientsScenarioSetup('open-field-v1');
- c.scenario={id:'reserve-exit-http-v1',title:'Fixture',deckId:'ancients-base-2009',geometry:OFFICIAL_BOARD_GEOMETRY,provenance:{kind:'ORIGINAL',source:'test'},factions:{A:'South',B:'North'}};
- c.sectorCells=officialSectorCells();c.startingSide='A';c.handSizes={A:4,B:5};
- c.board={units:[{id:'a1',side:'A',col:5,row:1},{id:'a2',side:'A',col:1,row:0},{id:'b1',side:'B',col:10,row:2}],leaders:[]};
- c.movementUnitTypes={a1:'MEDIUM_CAVALRY',a2:'HEAVY_INFANTRY',b1:'HEAVY_INFANTRY'};c.movementTerrain=[];
- c.victoryTargets={A:1,B:5};
- c.scenarioRules={sacredBand:[],handGrowth:[],unitExit:{side:'A',sectors:['CENTER','RIGHT'],banners:1},reserve:{side:'B',units:[{id:'reserve_c',type:'MEDIUM_CAVALRY'},{id:'reserve_w1',type:'WARRIOR_INFANTRY'},{id:'reserve_w2',type:'WARRIOR_INFANTRY'}],leaderId:'reserve_l',entryTerrainPolicy:'STANDARD_V1'}};
- c.cardInstances.sort((a,b)=>Number(/^ORDER_[234]_/.test(a.definitionId))-Number(/^ORDER_[234]_/.test(b.definitionId)));
- const pick=(definition,index)=>{const i=c.cardInstances.findIndex(x=>x.definitionId===definition);[c.cardInstances[i],c.cardInstances[index]]=[c.cardInstances[index],c.cardInstances[i]];};
- pick('ORDER_MOUNTED_TROOPS',59);pick('LEADERSHIP_ANY_SECTION',55);c.randomIndex=n=>n-1;
- const catalog={list:()=>[{id:c.scenario.id,title:c.scenario.title}],setup:id=>id===c.scenario.id?c:null};
- const {origin}=await start({browser:true,ancientsBrowserLab:true,ancientsScenarioCatalog:catalog});
+async function createHttpAncientsMatch(origin){
  const login=async(handle)=>{const res=await fetch(origin+'/api/session',{method:'POST',headers:{origin,'x-ccw-request':'1','content-type':'application/json'},body:JSON.stringify({handle,password:PASSWORD})});assert.equal(res.status,200);return res.headers.get('set-cookie').split(';')[0];};
  const cookies={A:await login('alice'),B:await login('bob'),C:await login('outsider')};
  const lobby=async(side,path,body)=>{
@@ -685,6 +672,24 @@ test('HTTP: invitation, reserve entry, victory and real SQLite reopen',()=>fixtu
  assert.equal((await lobby('B','/api/invitations/accept',{invitationToken:invitation.body.token})).status,200);
  const lab=match+'/ancients-lab';
  const request=async(side,path='',body,base=origin)=>{const res=await fetch(base+lab+path,{method:body?'POST':'GET',headers:{cookie:cookies[side],...(body?{origin:base,'x-ccw-request':'1','content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:res.status,body:await res.json()};};
+ return {request,matchId};
+}
+
+// Original synthetic configuration; no published scenario deployments.
+test('HTTP: invitation, reserve entry, victory and real SQLite reopen',()=>fixture(async({start,reopen})=>{
+ const c=createAncientsScenarioSetup('open-field-v1');
+ c.scenario={id:'reserve-exit-http-v1',title:'Fixture',deckId:'ancients-base-2009',geometry:OFFICIAL_BOARD_GEOMETRY,provenance:{kind:'ORIGINAL',source:'test'},factions:{A:'South',B:'North'}};
+ c.sectorCells=officialSectorCells();c.startingSide='A';c.handSizes={A:4,B:5};
+ c.board={units:[{id:'a1',side:'A',col:5,row:1},{id:'a2',side:'A',col:1,row:0},{id:'b1',side:'B',col:10,row:2}],leaders:[]};
+ c.movementUnitTypes={a1:'MEDIUM_CAVALRY',a2:'HEAVY_INFANTRY',b1:'HEAVY_INFANTRY'};c.movementTerrain=[];
+ c.victoryTargets={A:1,B:5};
+ c.scenarioRules={sacredBand:[],handGrowth:[],unitExit:{side:'A',sectors:['CENTER','RIGHT'],banners:1},reserve:{side:'B',units:[{id:'reserve_c',type:'MEDIUM_CAVALRY'},{id:'reserve_w1',type:'WARRIOR_INFANTRY'},{id:'reserve_w2',type:'WARRIOR_INFANTRY'}],leaderId:'reserve_l',entryTerrainPolicy:'STANDARD_V1'}};
+ c.cardInstances.sort((a,b)=>Number(/^ORDER_[234]_/.test(a.definitionId))-Number(/^ORDER_[234]_/.test(b.definitionId)));
+ const pick=(definition,index)=>{const i=c.cardInstances.findIndex(x=>x.definitionId===definition);[c.cardInstances[i],c.cardInstances[index]]=[c.cardInstances[index],c.cardInstances[i]];};
+ pick('ORDER_MOUNTED_TROOPS',59);pick('LEADERSHIP_ANY_SECTION',55);c.randomIndex=n=>n-1;
+ const catalog={list:()=>[{id:c.scenario.id,title:c.scenario.title}],setup:id=>id===c.scenario.id?c:null};
+ const {origin}=await start({browser:true,ancientsBrowserLab:true,ancientsScenarioCatalog:catalog});
+ const {request}=await createHttpAncientsMatch(origin);
  assert.equal((await request('B','/initialize',{scenarioId:c.scenario.id})).status,403);
  assert.equal((await request('A','/initialize',{scenarioId:c.scenario.id})).status,201);
  assert.equal((await request('C')).status,404);
@@ -719,5 +724,124 @@ test('HTTP: invitation, reserve entry, victory and real SQLite reopen',()=>fixtu
  assert.deepEqual(restoredB.publicHistory,final.publicHistory);
  const denied=await request('A','/commands',{type:'END_EXPERIMENTAL_TURN',expectedRevision:revision,idempotencyKey:'scenario_finished'},second.origin);
  assert.equal(denied.status,409);assert.equal(denied.body.code,'MATCH_FINISHED');
+ assert.equal((await request('C','',undefined,second.origin)).status,404);
+},{createReadyMatch:false}));
+
+test('HTTP: agreed physical close combat, battle back victory and durable retry', {timeout:30000},()=>fixture(async({start,reopen})=>{
+ const scenario={
+  schemaVersion:1,id:'battle-back-http-v1',title:'Original combat fixture',
+  deckId:'ancients-base-2009',geometry:OFFICIAL_BOARD_GEOMETRY,
+  provenance:{kind:'ORIGINAL',source:'test'},factions:{A:'South',B:'North'},
+  startingSide:'B',handSizes:{A:4,B:5},victoryTargets:{A:2,B:1},
+  units:[
+   {id:'a1',side:'A',col:5,row:5,type:'HEAVY_INFANTRY'},
+   {id:'a2',side:'A',col:1,row:7,type:'MEDIUM_INFANTRY'},
+   {id:'b1',side:'B',col:5,row:3,type:'HEAVY_INFANTRY'},
+   {id:'b2',side:'B',col:10,row:1,type:'MEDIUM_INFANTRY'}
+  ],leaders:[],terrain:[],sectorCells:officialSectorCells()
+ };
+ const real=createAncientsScenarioCatalog([scenario]);
+ const catalog={list:()=>real.list(),setup:id=>{
+  const c=real.setup(id);
+  if(!c||id!==scenario.id)return c;
+  // Control the initial cards in the fixture, never change the production RNG.
+  c.cardInstances.sort((a,b)=>Number(/^ORDER_[234]_/.test(a.definitionId))-Number(/^ORDER_[234]_/.test(b.definitionId)));
+  const i=c.cardInstances.findIndex(x=>x.definitionId==='ORDER_2_CENTER'),j=c.cardInstances.length-1;
+  [c.cardInstances[i],c.cardInstances[j]]=[c.cardInstances[j],c.cardInstances[i]];
+  return {...c,randomIndex:n=>n-1};
+ }};
+ const {origin}=await start({browser:true,ancientsBrowserLab:true,ancientsScenarioCatalog:catalog});
+ const {request}=await createHttpAncientsMatch(origin);
+ assert.equal((await request('A','/initialize',{scenarioId:scenario.id})).status,201);
+ const view=async(side,base=origin)=>{
+  const response=await request(side,'',undefined,base);
+  assert.equal(response.status,200);
+  assert.equal(response.body.state.you,side);
+  return response.body.state;
+ };
+ let revision=0,serial=0;
+ const command=(type,fields={})=>({type,expectedRevision:revision,idempotencyKey:'combat_http_'+(++serial),...fields});
+ const run=async(side,type,fields={})=>{
+  const payload=command(type,fields),result=await request(side,'/commands',payload);
+  assert.equal(result.status,200,type+': '+result.body.code);
+  assert.equal(result.body.revision,++revision);
+  assert.equal(Object.hasOwn(result.body,'state'),false);
+  return payload;
+ };
+ const reject=async(side,type,fields={},expected)=>{
+  const before=await view(side);
+  const result=await request(side,'/commands',command(type,fields));
+  assert.ok([403,409].includes(result.status),type+': '+result.body.code);
+  if(expected)assert.equal(result.body.code,expected);
+  assert.equal(Object.hasOwn(result.body,'state'),false);
+  assert.deepEqual(await view(side),before);
+  assert.equal(before.revision,revision);
+ };
+ const a0=await view('A'),b0=await view('B');
+ assert.equal(a0.turn,'B');assert.equal(a0.diceModeAgreement.mode,'DIGITAL');
+ for(const card of b0.yourHand)assert.equal(JSON.stringify(a0).includes(card.instanceId),false);
+ for(const card of a0.yourHand)assert.equal(JSON.stringify(b0).includes(card.instanceId),false);
+ await run('B','PROPOSE_SECTION_DICE_MODE_LAB',{mode:'PHYSICAL'});
+ await reject('B','REVIEW_SECTION_DICE_MODE_LAB',{accept:true},'DICE_MODE_REVIEW_NOT_AVAILABLE');
+ await run('A','REVIEW_SECTION_DICE_MODE_LAB',{accept:true});
+ assert.equal((await view('A')).diceModeAgreement.mode,'PHYSICAL');
+ // The other side has a real turn before A attacks.
+ await run('B','PLAY_SECTION_CARD',{cardInstanceId:b0.yourHand[0].instanceId});
+ await run('B','ASSIGN_SECTION_ORDERS',{unitIds:[],leaderIds:[]});
+ await run('B','END_EXPERIMENTAL_TURN');
+ const a=await view('A');
+ assert.equal(a.turn,'A');
+ const card=a.yourHand.find(c=>c.definitionId==='ORDER_2_CENTER');
+ assert.ok(card);
+ await run('A','PLAY_SECTION_CARD',{cardInstanceId:card.instanceId});
+ await run('A','ASSIGN_SECTION_ORDERS',{unitIds:['a1'],leaderIds:[]});
+ await run('A','MOVE_SECTION_FOOT_PATH_V2',{unitId:'a1',path:[{col:5,row:4}]});
+ await run('A','FINISH_SECTION_MOVEMENT_LAB');
+ const candidate=(await view('A')).combatLab.candidates.find(c=>c.attackerId==='a1'&&c.targetId==='b1');
+ assert.equal(candidate?.kind,'CLOSE_PREVIEW');assert.equal(candidate.diceCount,5);
+ await run('A','PREPARE_SECTION_CLOSE_LAB',{attackerId:'a1',targetId:'b1'});
+ assert.equal((await view('B')).diceLab.canDeclineFirstStrike,true);
+ await run('B','DECLINE_SECTION_FIRST_STRIKE_LAB');
+ await reject('A','ROLL_SECTION_RANGED_DIGITAL_LAB',{},'DICE_MODE_MISMATCH');
+ await run('A','DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:Array(5).fill('LIGHT')});
+ await reject('A','REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true},'PHYSICAL_REVIEW_NOT_AVAILABLE');
+ await run('B','REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true});
+ await run('A','FINALIZE_SECTION_RANGED_LAB');
+ const defence=await view('B');
+ assert.equal(defence.diceLab.blocks.b1,4);assert.equal(defence.diceLab.canAcceptBattleBack,true);
+ await reject('A','ACCEPT_SECTION_BATTLE_BACK_LAB',{},'BATTLE_BACK_NOT_AVAILABLE');
+ await run('B','ACCEPT_SECTION_BATTLE_BACK_LAB');
+ const counter=await view('B');
+ assert.equal(counter.turn,'A');assert.equal(counter.diceLab.combatSide,'B');
+ assert.equal(counter.combatLab.plan.attackerId,'b1');assert.equal(counter.combatLab.plan.diceCount,5);
+ const lethal=['HEAVY','HEAVY','HEAVY','HEAVY','LIGHT'];
+ await run('B','DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:lethal});
+ await run('A','REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:false});
+ const disputed=await view('B');
+ assert.equal(disputed.diceLab.blocks.a1,4);assert.equal(disputed.diceLab.victory.winner,null);
+ assert.equal(disputed.diceLab.canRetryPhysical,true);
+ await run('B','RETRY_SECTION_PHYSICAL_LAB');
+ await run('B','DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:lethal});
+ const winning=await run('A','REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true});
+ const finalA=await view('A'),finalB=await view('B');
+ assert.equal(finalA.diceLab.victory.winner,'B');assert.equal(finalB.diceLab.victory.winner,'B');
+ assert.equal(finalB.diceLab.banners.B,1);assert.equal(finalB.board.some(p=>p.id==='a1'),false);
+ assert.equal(finalB.board.some(p=>p.id==='a2'),true);assert.equal(finalB.combatLab.plan,null);
+ assert.equal(finalB.diceLab.last.attackKind,'BATTLE_BACK');
+ assert.equal(finalA.publicHistory.total,revision);assert.deepEqual(finalA.publicHistory,finalB.publicHistory);
+ for(const card of finalB.yourHand)assert.equal(JSON.stringify(finalA).includes(card.instanceId),false);
+ for(const card of finalA.yourHand)assert.equal(JSON.stringify(finalB).includes(card.instanceId),false);
+ await reopen();
+ const second=await start({browser:true,ancientsBrowserLab:true});
+ assert.deepEqual(await view('A',second.origin),finalA);
+ assert.deepEqual(await view('B',second.origin),finalB);
+ const retry=await request('A','/commands',winning,second.origin);
+ assert.equal(retry.status,200);assert.equal(retry.body.code,'ALREADY_APPLIED');assert.equal(retry.body.revision,revision);
+ const conflict=await request('A','/commands',{...winning,accept:false},second.origin);
+ assert.equal(conflict.status,409);assert.equal(conflict.body.code,'IDEMPOTENCY_KEY_REUSED');
+ const denied=await request('B','/commands',command('END_EXPERIMENTAL_TURN'),second.origin);
+ assert.equal(denied.status,409);assert.equal(denied.body.code,'MATCH_FINISHED');
+ assert.deepEqual(await view('A',second.origin),finalA);
+ assert.deepEqual(await view('B',second.origin),finalB);
  assert.equal((await request('C','',undefined,second.origin)).status,404);
 },{createReadyMatch:false}));

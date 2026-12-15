@@ -17,14 +17,25 @@ const origin = `http://127.0.0.1:${port}`;
 let services = null;
 let gateway = null;
 let stopping = false;
+const revisionResponses=new Set();
 
 // Reserve the listening port BEFORE creating the SQLite file or provisioning accounts.
 // During initialization return an explicit 503; no credentials or state are exposed.
 const app = createServer((req, res) => {
+  if(stopping){
+    res.writeHead(503,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','connection':'close'});
+    res.end(JSON.stringify({code:'LAB_STOPPING'}));
+    return;
+  }
   if (!gateway) {
     res.writeHead(503, {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store'});
     res.end(JSON.stringify({code: 'LAB_INITIALIZING'}));
     return;
+  }
+  // Track only revision subscriptions. Ordinary in-flight requests drain normally.
+  if(req.method==='GET'&&/^\/api\/matches\/[0-9a-fA-F-]{36}\/(?:ancients-lab\/)?updates$/.test(req.url)){
+    revisionResponses.add(res);
+    res.once('close',()=>revisionResponses.delete(res));
   }
   gateway.emit('request', req, res);
 });
@@ -33,6 +44,7 @@ function stop() {
   if (stopping) return;
   stopping = true;
   app.close(() => {services?.close();});
+  for(const res of revisionResponses)res.destroy();
 }
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

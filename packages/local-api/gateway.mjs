@@ -205,6 +205,8 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
           if (!matchesPublicActor(state,matchId,actor))
             return reply(res, 503, {code:'SERVICE_UNAVAILABLE'});
         }
+        // A client may close while the authenticated store lookup is pending.
+        if(res.destroyed||res.writableEnded)return;
         if (revisionStreams >= MAX_REVISION_STREAMS) return reply(res, 429, {code: 'TOO_MANY_STREAMS'});
         revisionStreams++;
         res.once('close', () => {revisionStreams--;});
@@ -250,6 +252,7 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
           if(result.view?.matchId!==matchId||
              result.view.status!=='LAB_ONLY'||result.view.you!==actor)
             return reply(res,503,{code:'SERVICE_UNAVAILABLE'});
+          if(res.destroyed||res.writableEnded)return;
           if(revisionStreams>=MAX_REVISION_STREAMS)
             return reply(res,429,{code:'TOO_MANY_STREAMS'});
           revisionStreams++;
