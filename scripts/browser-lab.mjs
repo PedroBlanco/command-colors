@@ -6,6 +6,7 @@ import {createServer} from 'node:http';
 import {openSqliteComposition} from '../packages/sqlite-store/sqlite.mjs';
 import {createAccessGateway} from '../packages/local-api/gateway.mjs';
 import {loadAncientsScenarioDirectory} from './scenario-import.mjs';
+import {parseBase15Mode} from './scenario-batch-policy.mjs';
 
 const port = Number(process.env.CCW_LAB_PORT || 8788);
 if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) {
@@ -47,7 +48,9 @@ app.listen(port, '127.0.0.1', async () => {
     const ancientsBrowserLab=process.env.CCW_ANCIENTS_BROWSER_LAB==='1';
     const scenarioDir=process.env.CCW_ANCIENTS_SCENARIO_DIR;
     if(scenarioDir&&!ancientsBrowserLab)throw Error('CCW_ANCIENTS_SCENARIO_DIR requiere CCW_ANCIENTS_BROWSER_LAB=1');
-    const ancientsScenarioCatalog=ancientsBrowserLab?loadAncientsScenarioDirectory(scenarioDir):undefined;
+    const expectBase15=parseBase15Mode(process.env.CCW_ANCIENTS_EXPECT_BASE_15);
+    if(expectBase15&&!ancientsBrowserLab)throw Error('CCW_ANCIENTS_EXPECT_BASE_15 requiere CCW_ANCIENTS_BROWSER_LAB=1');
+    const ancientsScenarioCatalog=ancientsBrowserLab?loadAncientsScenarioDirectory(scenarioDir,{expectBase15}):undefined;
     mkdirSync(dirname(file), {recursive: true});
     const isNew = !existsSync(file);
     services = openSqliteComposition({file});
@@ -64,6 +67,7 @@ app.listen(port, '127.0.0.1', async () => {
     gateway = createAccessGateway({...services, browser: {origin, insecureLoopback: true},
       ancientsBrowserLab,ancientsScenarioCatalog});
     if(ancientsScenarioCatalog)console.log('Escenarios disponibles: '+ancientsScenarioCatalog.list().length);
+    if(expectBase15)console.log('Lote básico: 15 IDs oficiales y estados iniciales comprobados; pendiente cotejo reglamentario.');
     // Credentials are shown only after the server has successfully bound its port.
     for (const {handle, password} of temporaryCredentials) {
       console.log(`Cuenta de prueba ${handle}: ${password}`);

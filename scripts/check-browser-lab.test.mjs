@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {checkLocalLab, LOCAL_TEST_FILES} from './check-browser-lab.mjs';
 import {verifyTestInventory} from './check-test-inventory.mjs';
 import {loadAncientsScenarioDirectory,auditAncientsScenarioDirectory,parseScenarioAuditArgs} from './scenario-import.mjs';
+import {assertBase15,parseBase15Mode} from './scenario-batch-policy.mjs';
 
 test('diagnóstico es de solo lectura, no crea base ni directorios', async() => {
  const root=await mkdtemp(join(tmpdir(), 'ccw-preflight-'));
@@ -132,6 +133,9 @@ test('scenario directory imports validated JSON atomically and rejects invalid f
  assert.equal(report.scenarios[0].initial.initialViewsChecked,true);
  assert.equal(Object.hasOwn(report.scenarios[0].initial,'hands'),false);
  assert.throws(()=>auditAncientsScenarioDirectory(dir,{expectBase15:true}),/SCENARIO_BASE_15_MISMATCH.*akragas-v1/);
+ assert.throws(()=>loadAncientsScenarioDirectory(dir,{expectBase15:true}),/SCENARIO_BASE_15_MISMATCH.*akragas-v1/);
+ assert.throws(()=>loadAncientsScenarioDirectory(undefined,{expectBase15:true}),/SCENARIO_BASE_15_DIRECTORY_REQUIRED/);
+ assert.throws(()=>loadAncientsScenarioDirectory(dir,{expectBase15:'1'}),/INVALID_EXPECT_BASE_15/);
  assert.deepEqual(parseScenarioAuditArgs([dir,'--expect-base-15','--expect-official','15']),{directory:dir,options:{expectBase15:true,expectedOfficialCount:15}});
  assert.throws(()=>parseScenarioAuditArgs([dir,'--expect-base-15','--expect-official','14']),/CONFLICTING_SCENARIO_EXPECTATIONS/);
  assert.throws(()=>parseScenarioAuditArgs([dir,'--expect-base-15','--expect-base-15']),/Uso:/);
@@ -150,3 +154,17 @@ test('scenario directory imports validated JSON atomically and rejects invalid f
  assert.throws(()=>loadAncientsScenarioDirectory(dir),/SCENARIO_FILE_SIZE/);
  assert.equal(catalog.list().length,4);
 }));
+
+test('política RC1: identidad exacta y activación explícita, sin datos de batallas',()=>{
+ const ids=['akragas','crimissos','bagradas','ticinus','trebbia','trasimeno','cannae','dertosa','beneventum-ii','castulo','baecula','metaurus','ilipa','great-plains','zama'];
+ const docs=ids.map(id=>({id:id+'-v1',provenance:{kind:'OFFICIAL'}}));
+ assert.doesNotThrow(()=>assertBase15([...docs,{id:'example-v1',provenance:{kind:'ORIGINAL'}}]));
+ assert.throws(()=>assertBase15(docs.slice(1)),/missing akragas-v1/);
+ assert.throws(()=>assertBase15([...docs.slice(1),{id:'other-v1',provenance:{kind:'OFFICIAL'}}]),/unexpected other-v1/);
+ assert.throws(()=>assertBase15([...docs,docs[0]]),/official count 16/);
+ assert.throws(()=>assertBase15([{...docs[0],provenance:{kind:'COMMUNITY'}},...docs.slice(1)]),/missing akragas-v1/);
+ assert.equal(parseBase15Mode(undefined),false);
+ assert.equal(parseBase15Mode('0'),false);
+ assert.equal(parseBase15Mode('1'),true);
+ for(const value of ['','true','2'])assert.throws(()=>parseBase15Mode(value),/CCW_ANCIENTS_EXPECT_BASE_15/);
+});

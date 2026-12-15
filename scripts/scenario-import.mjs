@@ -6,10 +6,9 @@ import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {initializeSectionHistoryLab,replaySectionHistoryLab,projectSectionHistoryLab} from '../packages/ancients-rules/section-history-journal.mjs';
 import {createAncientsScenarioCatalog} from '../packages/ancients-rules/scenario-catalog.mjs';
+import {assertBase15} from './scenario-batch-policy.mjs';
 
 const MAX_FILE_BYTES=256*1024;
-// IDs of the owner's prepared base-game package; not a claim about authenticity.
-const BASE_15_IDS=Object.freeze(['akragas','crimissos','bagradas','ticinus','trebbia','trasimeno','cannae','dertosa','beneventum-ii','castulo','baecula','metaurus','ilipa','great-plains','zama'].map(id=>id+'-v1'));
 function readScenarioDirectory(directory){
   if(typeof directory!=='string'||!directory.trim())throw Error('INVALID_SCENARIO_DIRECTORY');
   const root=resolve(directory),entries=readdirSync(root,{withFileTypes:true})
@@ -42,8 +41,22 @@ function readCatalog(directory){
   return {files,catalog:createAncientsScenarioCatalog(files.map(f=>f.document),{sourceNames:files.map(f=>f.filename)})};
 }
 
-export function loadAncientsScenarioDirectory(directory){
-  return directory===undefined?createAncientsScenarioCatalog():readCatalog(directory).catalog;
+export function loadAncientsScenarioDirectory(directory,{expectBase15=false}={}){
+  if(typeof expectBase15!=='boolean')throw Error('INVALID_EXPECT_BASE_15');
+  if(directory===undefined){
+    if(expectBase15)throw Error('SCENARIO_BASE_15_DIRECTORY_REQUIRED');
+    return createAncientsScenarioCatalog();
+  }
+  const batch=readCatalog(directory);
+  if(expectBase15){
+    assertBase15(batch.files.map(f=>f.document));
+    // Audit the exact in-memory catalog that will serve the matches; no second disk read.
+    for(const {filename,document} of batch.files){
+      try{auditInitialScenario(batch.catalog,document.id);}
+      catch(error){throw new Error('SCENARIO_IMPORT_FAILED '+filename+': '+error.message,{cause:error});}
+    }
+  }
+  return batch.catalog;
 }
 
 // Audit only. No private hands, RNG seed or full initial state leave this helper.
@@ -73,6 +86,7 @@ export function auditAncientsScenarioDirectory(directory,{expectedOfficialCount,
     throw Error('INVALID_EXPECTED_OFFICIAL_COUNT');
   if(typeof expectBase15!=='boolean')throw Error('INVALID_EXPECT_BASE_15');
   const {files,catalog}=readCatalog(directory);
+  if(expectBase15)assertBase15(files.map(f=>f.document));
   const scenarios=files.map(({filename,bytes,sha256,document:d})=>{
     try{
       return {filename,bytes,sha256,id:d.id,title:d.title,kind:d.provenance.kind,geometry:d.geometry,
@@ -83,12 +97,6 @@ export function auditAncientsScenarioDirectory(directory,{expectedOfficialCount,
   for(const s of scenarios)counts[s.kind]++;
   if(expectedOfficialCount!==undefined&&counts.OFFICIAL!==expectedOfficialCount)
     throw Error('SCENARIO_OFFICIAL_COUNT_MISMATCH: expected '+expectedOfficialCount+', found '+counts.OFFICIAL);
-  if(expectBase15){
-    const officialIds=new Set(scenarios.filter(s=>s.kind==='OFFICIAL').map(s=>s.id));
-    const missing=BASE_15_IDS.filter(id=>!officialIds.has(id));
-    const unexpected=[...officialIds].filter(id=>!BASE_15_IDS.includes(id));
-    if(missing.length||unexpected.length)throw Error('SCENARIO_BASE_15_MISMATCH: missing '+(missing.join(', ')||'none')+'; unexpected '+(unexpected.join(', ')||'none'));
-  }
   return {schemaVersion:1,externalCount:scenarios.length,catalogCount:catalog.list().length,counts,scenarios};
 }
 

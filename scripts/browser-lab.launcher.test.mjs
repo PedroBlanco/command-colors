@@ -151,3 +151,24 @@ test('launcher: puerto ocupado no crea una base sin credenciales recuperables', 
     await rm(dir, {recursive: true, force: true});
   }
 });
+
+test('launcher: el modo RC1 rechaza un lote básico ausente o incompleto antes de SQLite', {timeout: 20000}, async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'ccw-launcher-base15-'));
+  const file=join(dir,'must-not-exist.sqlite');
+  try{
+    for(const [scenarioDir,error] of [['',/INVALID_SCENARIO_DIRECTORY|SCENARIO_BASE_15_DIRECTORY_REQUIRED/],[dir,/SCENARIO_BASE_15_MISMATCH/]]){
+      const env={...process.env,CCW_LAB_PORT:String(await unusedPort()),
+        CCW_ANCIENTS_BROWSER_LAB:'1',CCW_ANCIENTS_EXPECT_BASE_15:'1'};
+      delete env.CCW_ANCIENTS_SCENARIO_DIR;
+      if(scenarioDir)env.CCW_ANCIENTS_SCENARIO_DIR=scenarioDir;
+      const result=spawnSync(process.execPath,[launcher,file],{
+        cwd:root,env,windowsHide:true,encoding:'utf8',timeout:8000
+      });
+      assert.equal(result.error,undefined);
+      assert.notEqual(result.status,0);
+      assert.match(result.stderr,error);
+      assert.equal(existsSync(file),false);
+      assert.equal(result.stdout.includes('Cuenta de prueba'),false);
+    }
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
