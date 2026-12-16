@@ -11,9 +11,8 @@ Los tres escenarios integrados siguen disponibles sin configurar nada. Para comp
 ```powershell
 New-Item -ItemType Directory -Force .local-data/scenarios | Out-Null
 Copy-Item scenarios/examples/ford-example-v1.json .local-data/scenarios/
-$env:CCW_ANCIENTS_BROWSER_LAB = '1'
-$env:CCW_ANCIENTS_SCENARIO_DIR = (Resolve-Path .local-data/scenarios).Path
-node scripts/browser-lab.mjs
+node scripts/browser-lab.mjs --scenarios .local-data/scenarios --check
+node scripts/browser-lab.mjs --scenarios .local-data/scenarios
 ```
 
 El directorio debe existir. Solo se leen archivos JSON regulares, no enlaces simbólicos, hasta 500 archivos y 256 KiB por archivo. El cargador falla antes de inicializar SQLite si un documento es inválido, contiene un identificador repetido, excede el límite o intenta usar una geometría no soportada. Reiniciar para incorporar cambios. Usar un ID nuevo al editar un escenario ya utilizado. El directorio `.local-data` está excluido de Git.
@@ -259,4 +258,13 @@ La bandeja de revisiones acepta una solicitud de actualización sin inventar una
 
 ### V64: arranque estricto para el candidato RC1
 
-En el laboratorio local, configurar `CCW_ANCIENTS_EXPECT_BASE_15=1` junto con `CCW_ANCIENTS_BROWSER_LAB=1` y `CCW_ANCIENTS_SCENARIO_DIR` para exigir el lote básico. El mismo catálogo que se servirá se valida íntegramente en memoria (IDs oficiales exactos, replay vacío y proyecciones iniciales) antes de abrir SQLite o aprovisionar cuentas. No hay una segunda lectura del directorio entre comprobación e instalación. Un directorio ausente, incompleto o inválido impide el arranque. La opción acepta solo 0 o 1; sin ella se mantiene el modo de laboratorio compatible, incluidos escenarios originales y comunitarios. La auditoría no acredita autenticidad ni exactitud reglamentaria. No se introducen escenarios licenciados. Pendientes prueba real del lanzador con SQLite, lote privado de 15 JSON y regresión completa.
+En el laboratorio local, configurar `CCW_ANCIENTS_EXPECT_BASE_15=1` junto con `CCW_ANCIENTS_BROWSER_LAB=1` y `CCW_ANCIENTS_SCENARIO_DIR` para exigir el lote básico. El mismo catálogo que se servirá se valida íntegramente en memoria (IDs oficiales exactos, replay vacío y proyecciones iniciales) antes de abrir SQLite o aprovisionar cuentas. No hay una segunda lectura del directorio entre comprobación e instalación. Un directorio ausente, incompleto o inválido impide el arranque. La opción acepta solo 0 o 1; sin ella se mantiene el modo de laboratorio compatible, incluidos escenarios originales y comunitarios. La auditoría no acredita autenticidad ni exactitud reglamentaria. No se introducen escenarios licenciados. El rechazo de lotes ausentes/incompletos antes de SQLite ya se ha comprobado en el lanzador real; queda pendiente el lote privado de 15 JSON.
+
+### V69: preflight y arranque con un único comando
+
+```powershell
+node scripts/browser-lab.mjs --candidate --scenarios .local-data/scenarios --check
+node scripts/browser-lab.mjs --candidate --scenarios .local-data/scenarios
+```
+
+`--candidate` activa Ancients y la puerta estricta anterior. La opción `--scenarios` sin `--candidate` permite el catálogo de laboratorio y también activa Ancients. La configuración por entorno sigue admitida. `--check` carga y valida el catálogo con el mismo procedimiento del arranque; consulta el esquema SQLite en solo lectura si la base existe, informa si se aprovisionarían cuentas de prueba y finaliza sin crear base, sesiones ni listener. No prueba disponibilidad del puerto; el arranque real vuelve a validar el lote antes de abrir SQLite.

@@ -38,10 +38,10 @@ async function unusedPort() {
   return port;
 }
 
-async function startLab(file, port) {
+async function startLab(file, port, {cli=false}={}) {
   const origin = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath, [launcher, file], {
-    cwd: root, env: launcherEnv(port),
+  const child = spawn(process.execPath, cli?[launcher,'--db',file,'--port',String(port),'--ancients']:[launcher,file], {
+    cwd: root, env: launcherEnv(cli?1:port),
     windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']
   });
   let stdout = '', settled = false;
@@ -104,7 +104,7 @@ test('launcher real: primera ejecución, dos jugadores, cierre y reinicio sin pe
   const file = join(dir, 'synthetic.sqlite');
   let first, second;
   try {
-    first = await startLab(file, await unusedPort());
+    first = await startLab(file, await unusedPort(),{cli:true});
     assert.equal(Object.keys(first.passwords).length, 2);
     assert.notEqual(first.passwords.alice, first.passwords.bob);
     assert.equal((await fetch(first.origin + '/')).status, 200);
@@ -126,6 +126,12 @@ test('launcher real: primera ejecución, dos jugadores, cierre y reinicio sin pe
       cookie: a, body: {type: 'pass_demo_turn', expectedRevision: 0, idempotencyKey: 'launcher_recover_001'}
     });
     assert.equal(cmd.status, 200);
+    const preflight=spawnSync(process.execPath,[launcher,'--check','--db',file,'--ancients'],
+      {cwd:root,env:launcherEnv(new URL(first.origin).port),windowsHide:true,encoding:'utf8',timeout:8000});
+    assert.equal(preflight.status,0,preflight.stderr);
+    const report=JSON.parse(preflight.stdout);
+    assert.deepEqual(report.database,{file,exists:true,schema:'current'});
+    assert.equal(report.wouldProvisionTestAccounts,false);assert.equal(report.listenerStarted,false);
     // Local account operations work through a second process while the
     // launcher is running. Recovery must not destroy the match or hands.
     assert.deepEqual(maintained('account-list',file),{operation:'account-list',handles:['alice','bob']});
@@ -226,5 +232,37 @@ test('launcher: el modo RC1 rechaza un lote básico ausente o incompleto antes d
       assert.equal(existsSync(file),false);
       assert.equal(result.stdout.includes('Cuenta de prueba'),false);
     }
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('launcher CLI: help and read-only preflight use explicit options without provisioning', {timeout:20000}, async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'ccw-launcher-cli-'));
+  const file=join(dir,'no-create.sqlite'),env=launcherEnv(1);
+  const run=(...args)=>spawnSync(process.execPath,[launcher,...args],
+    {cwd:root,env,windowsHide:true,encoding:'utf8',timeout:8000});
+  try{
+    const help=run('--help');assert.equal(help.status,0,help.stderr);assert.match(help.stdout,/--candidate/);
+    const port=await unusedPort(),scenarioDir=join(root,'scenarios','examples');
+    const result=run('--check','--scenarios',scenarioDir,'--db',file,'--port',String(port));
+    assert.equal(result.status,0,result.stderr);
+    const report=JSON.parse(result.stdout);
+    assert.equal(report.mode,'ancients');assert.equal(report.origin,`http://127.0.0.1:${port}`);
+    assert.deepEqual(report.database,{file,exists:false,schema:'new'});
+    assert.ok(report.scenarioCount>0);assert.equal(report.listenerStarted,false);assert.equal(report.wouldProvisionTestAccounts,true);
+    assert.equal(result.stdout.includes('Cuenta de prueba'),false);assert.equal(existsSync(file),false);
+    for(const args of [
+      ['--candidate','--check','--scenarios',scenarioDir],
+      ['--candidate','--check'],
+      ['--ancients','--candidate'],
+      ['--check','--db'],['--check','--unknown'],
+      ['--check','--db',file,'--db',file]
+    ]){
+      const invalid=run('--port',String(port),...args);
+      assert.notEqual(invalid.status,0,invalid.stderr);assert.equal(invalid.stdout,'');
+      assert.equal(existsSync(file),false);
+    }
+    const blocked=run('--candidate','--scenarios',scenarioDir,'--db',file,'--port',String(port));
+    assert.notEqual(blocked.status,0);assert.match(blocked.stderr,/SCENARIO_BASE_15_MISMATCH/);
+    assert.equal(existsSync(file),false);
   }finally{await rm(dir,{recursive:true,force:true});}
 });
