@@ -135,6 +135,10 @@ async function withBrowser(run,{owner='alice'}={}) {
           pendingDecision:null,movedUnitIds:[],drawPileCount:10,
           discardPile:[],cardInPlay:null}:{})}}:{})};status=200;}
     else if(path===`/api/matches/${MATCH}/commands` && state.login){state.revision++;response={code:'APPLIED'};status=200;}
+    if(state.guest&&response.state){
+      response.players=[{side:'A',handle:'alice'},{side:'B',handle:owner}];
+      response.state.you='B';
+    }
     return {ok:status<400,status,json:async()=>response};
   };
   Object.assign(globalThis,{document,window,fetch,EventSource:FakeEventSource,
@@ -804,3 +808,32 @@ test('Ancients recovery after visibility and SSE reconnect works without a revis
  await ctx.element('logout').dispatch('click');feed.onerror();feed.onopen();await nextTurn();
  assert.equal(reads(),before+2);
 }));
+
+test('guest switches from READY to private play without manual refresh',async()=>{
+ for(const trigger of ['disconnect','visibility','timer'])await withBrowser(async ctx=>{
+   const el=ctx.element;
+   await el('login-form').dispatch('submit');
+   ctx.state.guest=true;ctx.state.lobby='READY';
+   el('match-id').value=MATCH;
+   await el('refresh').dispatch('click');
+   const lobby=ctx.feeds.at(-1);
+   assert.equal(lobby.url,`/api/matches/${MATCH}/updates`);
+   ctx.state.lab=true;
+   if(trigger==='visibility'){
+     ctx.document.hidden=true;await ctx.document.dispatch('visibilitychange');
+     await ctx.pulseLobby();await nextTurn();
+     assert.equal(ctx.feeds.length,1);
+     ctx.document.hidden=false;await ctx.document.dispatch('visibilitychange');
+   }else if(trigger==='disconnect')lobby.onerror();
+   else await ctx.pulseLobby();
+   await nextTurn();
+   assert.equal(ctx.feeds.at(-1).url,`/api/matches/${MATCH}/ancients-lab/updates`,trigger);
+   assert.equal(el('ancients-controls').hidden,false);
+   assert.equal(lobby.closed,true);
+   const count=ctx.requests.length;
+   lobby.onerror();await nextTurn();
+   assert.equal(ctx.requests.length,count);
+   await el('logout').dispatch('click');
+   assert.equal(ctx.timerCount(),0);
+ },{owner:'bob'});
+});

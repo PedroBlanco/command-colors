@@ -74,8 +74,16 @@ let ancientsDraft = null;
 let ancientsDraftScope = null;
 let ancientsRetry = null, ancientsInFlight = null;
 let ancientsWatch = null, ancientsWatchMatchId = null;
+// Activation closes the generic stream without a new revision. The guest
+// must re-read the authorized view before selecting the private stream.
+function waitingForStart(){
+  return lobbyStatus==='READY'&&cached?.you==='B'&&!cached.phase&&cached.revision===0;
+}
+function needsMatchWatch(){
+  return cached?.status==='LAB_ONLY'||waitingForStart();
+}
 function syncAncientsWatch(){
-  const id=cached?.status==='LAB_ONLY'&&signedInHandle
+  const id=needsMatchWatch()&&signedInHandle
     ? privateScope.capture().matchId:null;
   if(!id||ancientsWatchMatchId!==id){
     if(ancientsWatch!==null)clearInterval(ancientsWatch);
@@ -84,7 +92,7 @@ function syncAncientsWatch(){
   if(!id||ancientsWatch!==null)return;
   ancientsWatchMatchId=id;
   ancientsWatch=setInterval(()=>{
-    if(document.hidden||cached?.status!=='LAB_ONLY'||
+    if(document.hidden||!needsMatchWatch()||
        privateScope.capture().matchId!==id)return;
     revisionRefresh.request();
   },12000); // Fallback in case a private SSE notice is missed.
@@ -1317,6 +1325,7 @@ function subscribeTo(matchId,kind='synthetic') {
   stream.onerror = () => {
     if (!active()) return;
     reconnecting = true;
+    if(kind==='synthetic'&&waitingForStart()&&!document.hidden)revisionRefresh.request();
     el('connection').textContent = 'Reconectando avisos de partida…';
   };
   stream.addEventListener('revision', event => {
@@ -1343,7 +1352,7 @@ document.addEventListener('visibilitychange', async () => {
   if (!await session() || document.hidden) return;
   // A second visibilitychange may hide the tab while the session GET awaits.
   // Never unpause based on a stale visible event.
-  if (cached?.status==='LAB_ONLY') revisionRefresh.request();
+  if (needsMatchWatch()) revisionRefresh.request();
   revisionRefresh.setPaused(false);
   // A focused waiting lobby must refresh even if the SSE revision was missed.
   if (lobbyStatus === 'INVITING' && !document.hidden) {
