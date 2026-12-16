@@ -12,6 +12,7 @@ import {ANCIENTS_LAB_COMMAND_FIELDS} from '../ancients-rules/section-command-fie
 import {publicReadError,matchesPublicActor,publicMutationReply} from './public-response-policy.mjs';
 
 const MAX_BODY = 8192;
+const MATCH_UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const MAX_REVISION_STREAMS = 16;
 // Explicit opt-in; NEVER reuse generic synthetic endpoints for lab commands.
 
@@ -113,7 +114,14 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
       if (config && ['POST','PUT','PATCH','DELETE'].includes(req.method) && !validBrowserMutation(req, config)) {
         return reply(res, 403, {code:'ORIGIN_REJECTED'});
       }
-      if (url.search) return reply(res, 400, {code: 'QUERY_NOT_SUPPORTED'});
+      let before=null;
+      if(url.search){
+        if(req.method!=='GET'||route!=='/api/matches')
+          return reply(res,400,{code:'QUERY_NOT_SUPPORTED'});
+        before=url.searchParams.get('before');
+        if(url.searchParams.size!==1||!before||!MATCH_UUID.test(before))
+          return reply(res,400,{code:'QUERY_NOT_SUPPORTED'});
+      }
       if (config && req.method === 'GET' && (route === '/' || BROWSER_ASSETS.has(route))) {
         const html = route === '/';
         res.writeHead(200, {
@@ -151,9 +159,19 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
       }
       if (req.method === 'GET' && route === '/api/matches') {
         if(typeof invitations.listMatches!=='function')return reply(res,404,{code:'NOT_FOUND'});
-        const result=invitations.listMatches({sessionToken:token});
-        if(result?.ok&&result.handle!==current.handle)return reply(res,503,{code:'SERVICE_UNAVAILABLE'});
-        return reply(res,...Object.values(domainReply(result)));
+        const result=invitations.listMatches({sessionToken:token,before});
+        if(!result?.ok)return reply(res,...Object.values(domainReply(result)));
+        // Do not forward arbitrary fields from an adapter into the account listing.
+        const {handle,more,matches,nextCursor}=result;
+        if(handle!==current.handle||typeof more!=='boolean'||!Array.isArray(matches)||matches.length>100||
+          matches.some(m=>!m||typeof m.matchId!=='string'||!MATCH_UUID.test(m.matchId)||
+            !['A','B'].includes(m.side)||!['READY','INVITING'].includes(m.status)||
+            !(m.opponent===null||typeof m.opponent==='string'))||
+          new Set(matches.map(m=>m.matchId)).size!==matches.length||
+          (more?(matches.length!==100||nextCursor!==matches.at(-1)?.matchId):nextCursor!==undefined))
+          return reply(res,503,{code:'SERVICE_UNAVAILABLE'});
+        return reply(res,200,{ok:true,handle,more,...(more?{nextCursor}:{}),
+          matches:matches.map(({matchId,side,opponent,status})=>({matchId,side,opponent,status}))});
       }
       if (req.method === 'POST' && route === '/api/matches') {
         const result = invitations.createMatch({sessionToken: token});

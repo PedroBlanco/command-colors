@@ -114,6 +114,39 @@ test('HTTP: regular synthetic match GET still works before internal lab activati
   assert.equal(result.body.state.matchId,matchId);
 }));
 
+test('HTTP: saved matches use stable participant-only pagination',()=>fixture(async({app,tokens,matchId,start,reopen})=>{
+  const ids=[matchId];
+  const foreign=app.invitations.createMatch({sessionToken:tokens.outsider}).matchId;
+  for(let i=0;i<101;i++)ids.push(app.invitations.createMatch({sessionToken:tokens.alice}).matchId);
+  const {origin}=await start();
+  const first=(await api(origin,'/api/matches',tokens.alice)).body;
+  assert.equal(first.more,true);
+  assert.deepEqual(first.matches.map(m=>m.matchId),ids.slice(2).reverse());
+  assert.equal(first.nextCursor,ids[2]);
+  const path='/api/matches?before='+first.nextCursor;
+  const foreignPath='/api/matches?before='+foreign;
+  const unknownPath='/api/matches?before=123e4567-e89b-42d3-a456-426614174000';
+  assert.deepEqual(await api(origin,foreignPath,tokens.alice),await api(origin,unknownPath,tokens.alice));
+  assert.equal((await api(origin,foreignPath,tokens.alice)).status,404);
+  assert.equal((await api(origin,path,tokens.bob)).status,404);
+  assert.equal((await api(origin,path,'invalid')).status,401);
+  for(const query of ['before=bad','before='+first.nextCursor+'&before='+first.nextCursor,
+    'before='+first.nextCursor+'&other=1','other=1'])
+    assert.equal((await api(origin,'/api/matches?'+query,tokens.alice)).status,400);
+  assert.equal((await api(origin,'/health?before='+first.nextCursor,tokens.alice)).status,400);
+  // A new match never shifts the continuation page; reopening SQLite preserves it.
+  app.invitations.createMatch({sessionToken:tokens.alice});
+  await reopen();
+  const reopened=await start();
+  const second=await api(reopened.origin,path,tokens.alice);
+  assert.equal(second.status,200);
+  assert.deepEqual(second.body,{ok:true,handle:'alice',more:false,matches:[
+    {matchId:ids[1],side:'A',opponent:null,status:'INVITING'},
+    {matchId,side:'A',opponent:'bob',status:'READY'}]});
+  assert.deepEqual((await api(reopened.origin,'/api/matches?before='+matchId,tokens.bob)).body,
+    {ok:true,handle:'bob',more:false,matches:[]});
+}));
+
 test('HTTP: generic match GET never serves internal lab hand or private journal to either player',()=>fixture(async({app,tokens,matchId,start})=>{
   const {origin}=await start();
   const store=app.getStore(matchId);

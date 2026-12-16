@@ -67,6 +67,7 @@ function clearDeckFeedback() {
 }
 let cached = null;
 let signedInHandle = null;
+let matchListSequence=0,matchListCursors=[null],matchListNext=null;
 const privateScope = createPrivateViewScope();
 let movementBoard = null;
 let ancientsDraft = null;
@@ -1518,43 +1519,72 @@ action('logout',async()=>{
   await session();
   return privateScope.isCurrent(ticket);
 });
-function clearMyMatches(){
+function clearMyMatchesPresentation(){
   const select=el('my-matches');
   select.replaceChildren();
   const placeholder=document.createElement('option');
   placeholder.value='';placeholder.textContent='Consultar mis partidas';
   select.appendChild(placeholder);
   select.disabled=true;el('open-my-match').disabled=true;el('my-matches-status').textContent='';
+  el('prev-my-matches').disabled=true;el('next-my-matches').disabled=true;
 }
-action('list-matches',async()=>{
-  const ticket=privateScope.capture(),previous=el('my-matches').value;
-  clearMyMatches();
-  if(!await confirmCurrentSession(ticket))return false;
-  const owner=signedInHandle,result=await api('GET','/api/matches');
-  if(!await confirmCurrentSession(ticket)||owner!==signedInHandle)return false;
-  if(result.handle!==owner)throw Error('El listado no corresponde a la sesión vigente.');
-  if(!Array.isArray(result.matches)||typeof result.more!=='boolean'||result.matches.length>100||
-     result.matches.some(m=>!m||typeof m.matchId!=='string'||!/^[0-9a-f-]{36}$/i.test(m.matchId)||
-       !['A','B'].includes(m.side)||!['READY','INVITING'].includes(m.status)||
-       !(m.opponent===null||typeof m.opponent==='string')))throw Error('Listado de partidas inválido');
-  const select=el('my-matches');
-  select.replaceChildren();
-  const placeholder=document.createElement('option');
-  placeholder.value='';placeholder.textContent='Selecciona una partida';
-  select.appendChild(placeholder);
-  for(const match of result.matches){
-    const option=document.createElement('option');
-    option.value=match.matchId;
-    option.textContent=(match.opponent?'Contra '+match.opponent:'Esperando invitado')+' · '+match.side+' · '+match.matchId.slice(0,8);
-    select.appendChild(option);
+function clearMyMatches(){
+  matchListSequence++;matchListCursors=[null];matchListNext=null;
+  clearMyMatchesPresentation();
+}
+async function fetchMyMatches(cursors){
+  const ticket=privateScope.capture(),previous=el('my-matches').value,sequence=++matchListSequence;
+  const active=()=>sequence===matchListSequence&&privateScope.isCurrent(ticket);
+  clearMyMatchesPresentation();
+  matchListNext=null;
+  el('my-matches-status').textContent='Consultando partidas…';
+  try {
+    if(!await confirmCurrentSession(ticket)||!active())return false;
+    const owner=signedInHandle,before=cursors.at(-1);
+    const result=await api('GET','/api/matches'+(before?'?before='+encodeURIComponent(before):''));
+    if(!active()||!await confirmCurrentSession(ticket)||!active()||owner!==signedInHandle)return false;
+    if(result.handle!==owner)throw Error('El listado no corresponde a la sesión vigente.');
+    if(!Array.isArray(result.matches)||typeof result.more!=='boolean'||result.matches.length>100||
+       result.matches.some(m=>!m||typeof m.matchId!=='string'||!/^[0-9a-f-]{36}$/i.test(m.matchId)||
+         !['A','B'].includes(m.side)||!['READY','INVITING'].includes(m.status)||
+         !(m.opponent===null||typeof m.opponent==='string'))||
+       new Set(result.matches.map(m=>m.matchId)).size!==result.matches.length||
+       (result.more?(result.matches.length!==100||result.nextCursor!==result.matches.at(-1)?.matchId):
+         result.nextCursor!==undefined))throw Error('Listado de partidas inválido');
+    const select=el('my-matches');
+    select.replaceChildren();
+    const placeholder=document.createElement('option');
+    placeholder.value='';placeholder.textContent='Selecciona una partida';
+    select.appendChild(placeholder);
+    for(const match of result.matches){
+      const option=document.createElement('option');
+      option.value=match.matchId;
+      option.textContent=(match.opponent?'Contra '+match.opponent:'Esperando invitado')+' · '+match.side+' · '+match.matchId.slice(0,8);
+      select.appendChild(option);
+    }
+    select.disabled=result.matches.length===0;
+    if(result.matches.some(m=>m.matchId===previous))select.value=previous;
+    el('open-my-match').disabled=!select.value;
+    matchListCursors=cursors;matchListNext=result.more?result.nextCursor:null;
+    el('prev-my-matches').disabled=cursors.length<=1;
+    el('next-my-matches').disabled=!matchListNext;
+    el('my-matches-status').textContent=result.matches.length?
+      'Página '+cursors.length+' · '+result.matches.length+' partidas'+(result.more?' · Hay partidas más antiguas.':'.'):
+      'No hay partidas en esta página.';
+  } catch(error){
+    if(active()){
+      el('my-matches-status').textContent='No se pudo consultar el listado. Pulsa Mis partidas para volver a intentarlo.';
+      throw error;
+    }
+  } finally {
+    if(sequence===matchListSequence&&!privateScope.isCurrent(ticket))
+      clearMyMatches();
   }
-  select.disabled=result.matches.length===0;
-  if(result.matches.some(m=>m.matchId===previous))select.value=previous;
-  el('open-my-match').disabled=!select.value;
-  el('my-matches-status').textContent=result.more?'Se muestran las 100 partidas más recientes. Las anteriores se pueden consultar por identificador.':
-    result.matches.length?result.matches.length+' partidas disponibles.':'No tienes partidas.';
   return false;
-});
+}
+action('list-matches',()=>fetchMyMatches([null]));
+action('next-my-matches',()=>matchListNext?fetchMyMatches([...matchListCursors,matchListNext]):false);
+action('prev-my-matches',()=>matchListCursors.length>1?fetchMyMatches(matchListCursors.slice(0,-1)):false);
 el('my-matches').addEventListener('change',()=>{el('open-my-match').disabled=!el('my-matches').value||!signedInHandle;});
 action('open-my-match',async()=>{
   const id=el('my-matches').value,ticket=privateScope.capture();

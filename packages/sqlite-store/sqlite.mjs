@@ -192,10 +192,15 @@ export function openSqliteComposition({file, clock = Date.now, existingOnly = fa
         return {ok:true, matchId:id};
       });
     },
-    listMatches({sessionToken} = {}) {
+    listMatches({sessionToken,before=null} = {}) {
       return readSnapshot(() => {
         const user=sessions.resolveSession(sessionToken);
         if(!user)return denied('UNAUTHENTICATED');
+        // A cursor is usable only by a member of that match, in the same snapshot.
+        if(before!==null&&(
+          typeof before!=='string'||!UUID.test(before)||!db.prepare(
+            'SELECT 1 FROM matches WHERE id=? AND (owner_id=? OR guest_id=?)'
+          ).get(before,user.userId,user.userId)))return denied('NOT_FOUND');
         // Explicit projection: no private_state, invitation token, account ID,
         // hand or event history is selected. Membership shares the session snapshot.
         const rows=db.prepare(`SELECT m.id AS matchId,
@@ -204,9 +209,12 @@ export function openSqliteComposition({file, clock = Date.now, existingOnly = fa
           CASE WHEN m.guest_id IS NULL THEN 'INVITING' ELSE 'READY' END AS status
           FROM matches m JOIN accounts owner ON owner.id=m.owner_id
           LEFT JOIN accounts guest ON guest.id=m.guest_id
-          WHERE m.owner_id=? OR m.guest_id=?
-          ORDER BY m.rowid DESC LIMIT 101`).all(user.userId,user.userId,user.userId,user.userId);
-        return {ok:true,handle:user.handle,more:rows.length>100,matches:rows.slice(0,100).map(row=>({...row}))};
+          WHERE (m.owner_id=? OR m.guest_id=?)
+            AND (? IS NULL OR m.rowid<(SELECT rowid FROM matches WHERE id=?))
+          ORDER BY m.rowid DESC LIMIT 101`).all(user.userId,user.userId,user.userId,user.userId,before,before);
+        const more=rows.length>100;
+        return {ok:true,handle:user.handle,more,...(more?{nextCursor:rows[99].matchId}:{}),
+          matches:rows.slice(0,100).map(row=>({...row}))};
       });
     },
     getMatch({sessionToken, matchId} = {}) {

@@ -48,6 +48,7 @@ async function withBrowser(run,{owner='alice'}={}) {
     else if(path==='/api/session' && options.method==='DELETE'){state.login=false;response={ok:true};status=200;}
     else if(path==='/api/session' && state.login){response={authenticated:true,handle:owner};status=200;}
     else if(path==='/api/matches' && options.method==='POST'){response={matchId:MATCH};status=201;}
+    else if(state.login && state.listPages?.has(path)){response=state.listPages.get(path);status=200;}
     else if(path==='/api/matches' && state.login){response={ok:true,handle:state.listHandle??owner,more:false,matches:[{matchId:MATCH,side:'A',opponent:'bob',status:'READY'}]};status=200;}
     else if(path===`/api/matches/${MATCH}` && state.login && state.lab){
       response={code:'SECTION_LAB_INTERNAL_ONLY'};status=409;
@@ -154,6 +155,38 @@ async function withBrowser(run,{owner='alice'}={}) {
 }
 
 async function nextTurn() {await new Promise(resolve=>setImmediate(resolve));}
+
+test('browser UI: browse saved-match pages and clear navigation on logout',()=>withBrowser(async ctx=>{
+  await ctx.element('login-form').dispatch('submit');
+  const matches=Array.from({length:100},(_,i)=>({
+    matchId:'123e4567-e89b-42d3-a456-'+String(i+1).padStart(12,'0'),
+    side:'A',opponent:null,status:'INVITING'}));
+  const nextCursor=matches.at(-1).matchId;
+  ctx.state.listPages=new Map([
+    ['/api/matches',{ok:true,handle:'alice',more:true,nextCursor,matches}],
+    ['/api/matches?before='+nextCursor,{ok:true,handle:'alice',more:false,
+      matches:[{matchId:MATCH,side:'A',opponent:'bob',status:'READY'}]}]
+  ]);
+  await ctx.element('list-matches').dispatch('click');
+  assert.equal(ctx.element('my-matches').children.length,101);
+  assert.equal(ctx.element('next-my-matches').disabled,false);
+  assert.equal(ctx.element('prev-my-matches').disabled,true);
+  await ctx.element('next-my-matches').dispatch('click');
+  assert.equal(ctx.element('my-matches').children[1].value,MATCH);
+  assert.equal(ctx.element('next-my-matches').disabled,true);
+  assert.equal(ctx.element('prev-my-matches').disabled,false);
+  await ctx.element('prev-my-matches').dispatch('click');
+  assert.equal(ctx.element('my-matches').children.length,101);
+  await ctx.element('next-my-matches').dispatch('click');
+  ctx.element('my-matches').value=MATCH;
+  await ctx.element('my-matches').dispatch('change');
+  await ctx.element('open-my-match').dispatch('click');
+  assert.equal(ctx.element('match-id').value,MATCH);
+  await ctx.element('logout').dispatch('click');
+  assert.equal(ctx.element('prev-my-matches').disabled,true);
+  assert.equal(ctx.element('next-my-matches').disabled,true);
+  assert.equal(ctx.element('my-matches').children.length,1);
+}));
 
 test('browser UI: auto-refresca al recibir revisión SSE sin mostrar la mano contraria',()=>withBrowser(async ctx=>{
   await ctx.element('login-form').dispatch('submit');
