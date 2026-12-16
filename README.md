@@ -122,6 +122,17 @@ node scripts/browser-lab.mjs
 
 El primer arranque crea cuentas de prueba `alice` y `bob` con contraseñas aleatorias (mostradas una sola vez). Abrir `http://127.0.0.1:8788` en **dos perfiles de navegador diferentes** (normal/privado); las pestañas del mismo perfil comparten sesión. Consultar la [guía de uso y seguridad](docs/17-sesiones-navegador-laboratorio.md).
 
+En la rama de integración V68, el operador local puede recuperar las credenciales perdidas sin eliminar la base ni las partidas:
+
+```powershell
+node scripts/sqlite-maintenance.mjs account-list .local-data/browser-lab.sqlite
+node scripts/sqlite-maintenance.mjs account-create .local-data/browser-lab.sqlite carol
+node scripts/sqlite-maintenance.mjs account-reset .local-data/browser-lab.sqlite bob
+node scripts/sqlite-maintenance.mjs account-revoke .local-data/browser-lab.sqlite carol
+```
+
+Las contraseñas nuevas se generan y muestran una sola vez; la recuperación revoca todas las sesiones de la cuenta sin cambiar sus partidas. Son operaciones locales de confianza, no rutas web. Véase la [guía de recuperación](docs/17-sesiones-navegador-laboratorio.md#gestión-de-cuentas-y-recuperación-sin-perder-partidas-rama-de-integración-v68).
+
 Esta interfaz mínima **no sustituye** a la del tablero SVG de la PR #27, pendiente de validación. No incorpora reglas de movimiento ni datos oficiales.
 
 ## Ancients: puente de navegador experimental (PR apilada, no disponible en main)

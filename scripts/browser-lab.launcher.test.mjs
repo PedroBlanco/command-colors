@@ -12,6 +12,15 @@ import {fileURLToPath} from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const launcher = join(root, 'scripts', 'browser-lab.mjs');
+const maintenance = join(root, 'scripts', 'sqlite-maintenance.mjs');
+function maintain(...args){
+  return spawnSync(process.execPath,[maintenance,...args],{cwd:root,windowsHide:true,encoding:'utf8',timeout:15000});
+}
+function maintained(...args){
+  const result=maintain(...args);
+  assert.equal(result.status,0,result.stderr);
+  return JSON.parse(result.stdout);
+}
 const headers = origin => ({'origin': origin, 'x-ccw-request': '1', 'content-type': 'application/json'});
 // Isolate synthetic tests from private scenario paths and RC1 mode.
 function launcherEnv(port){
@@ -101,7 +110,7 @@ test('launcher real: primera ejecución, dos jugadores, cierre y reinicio sin pe
     assert.equal((await fetch(first.origin + '/')).status, 200);
     assert.equal((await fetch(first.origin + '/browser-ui.mjs')).status, 200);
     const a = await login(first.origin, 'alice', first.passwords.alice);
-    const b = await login(first.origin, 'bob', first.passwords.bob);
+    let b = await login(first.origin, 'bob', first.passwords.bob);
     const created = await request(first.origin, 'POST', '/api/matches', {cookie: a});
     assert.equal(created.status, 201);
     const id = created.body.matchId;
@@ -117,6 +126,28 @@ test('launcher real: primera ejecución, dos jugadores, cierre y reinicio sin pe
       cookie: a, body: {type: 'pass_demo_turn', expectedRevision: 0, idempotencyKey: 'launcher_recover_001'}
     });
     assert.equal(cmd.status, 200);
+    // Local account operations work through a second process while the
+    // launcher is running. Recovery must not destroy the match or hands.
+    assert.deepEqual(maintained('account-list',file),{operation:'account-list',handles:['alice','bob']});
+    const carol=maintained('account-create',file,'carol');
+    assert.match(carol.password,/^[A-Za-z0-9_-]{32}$/);
+    const duplicate=maintain('account-create',file,'carol');
+    assert.notEqual(duplicate.status,0);assert.match(duplicate.stderr,/ACCOUNT_ALREADY_EXISTS/);
+    assert.equal(duplicate.stdout,'');
+    const c=await login(first.origin,'carol',carol.password);
+    assert.equal((await request(first.origin,'GET',`/api/matches/${id}`,{cookie:c})).status,404);
+    assert.deepEqual(maintained('account-revoke',file,'carol'),{operation:'account-revoke',handle:'carol',revokedSessions:1});
+    assert.equal((await request(first.origin,'GET','/api/session',{cookie:c})).status,401);
+    const changed=maintained('account-reset',file,'bob');
+    assert.equal(changed.revokedSessions,1);assert.notEqual(changed.password,first.passwords.bob);
+    assert.equal((await request(first.origin,'GET',`/api/matches/${id}`,{cookie:b})).status,401);
+    assert.equal((await request(first.origin,'POST','/api/session',{body:{handle:'bob',password:first.passwords.bob}})).status,401);
+    b=await login(first.origin,'bob',changed.password);
+    const recovered=await request(first.origin,'GET',`/api/matches/${id}`,{cookie:b});
+    assert.equal(recovered.status,200);assert.equal(recovered.body.state.you,'B');
+    assert.equal(recovered.body.state.revision,1);
+    assert.deepEqual(recovered.body.state.yourHand,['PRIVATE_B_1','PRIVATE_B_2','PRIVATE_B_3']);
+    assert.equal((await request(first.origin,'GET',`/api/matches/${id}`,{cookie:a})).status,200);
     // On POSIX a real signal invokes the launcher's graceful shutdown handler.
     // Windows child.kill() terminates the child instead of delivering SIGTERM,
     // so its existing persistence/reopen coverage remains, without claiming

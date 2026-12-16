@@ -5,9 +5,9 @@
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes, randomUUID, createHash, scrypt as callbackScrypt, timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync,lstatSync} from 'node:fs';
 import {dirname} from 'node:path';
-import {initializeSchema, CCW_SCHEMA_SQL} from './schema-version.mjs';
+import {initializeSchema, inspectSchema, CCW_SCHEMA_SQL} from './schema-version.mjs';
 import {createSqliteCommandDeckStore, hasCommandDeck} from '../command-deck/sqlite-game.mjs';
 import {createSqliteAncientsSectionBridge, hasExperimentalSectionHistory} from '../ancients-rules/sqlite-section-ccwb-bridge.mjs';
 import {makeSectionMutationSessionGuard} from './section-mutation-session-guard.mjs';
@@ -22,6 +22,7 @@ const HANDLE = /^[a-z][a-z0-9_-]{2,31}$/;
 const digest = token => createHash('sha256').update(token).digest('hex');
 const randomToken = () => randomBytes(32).toString('base64url');
 const denied = code => ({ok: false, code});
+const validPassword = p => typeof p === 'string' && p.length >= 12 && p.length <= 256 && !p.includes('\0');
 const decode = json => JSON.parse(json);
 
 function normalizeHandle(value) {
@@ -58,20 +59,24 @@ function project(row, actor) {
 }
 
 /** In-process synchronous transactions. File locks also serialize separate SQLite processes. */
-export function openSqliteComposition({file, clock = Date.now,
+export function openSqliteComposition({file, clock = Date.now, existingOnly = false,
   sessionTtlMs = 12*60*60*1000, invitationTtlMs = 72*60*60*1000} = {}) {
-  if (typeof file !== 'string' || !file || file === ':memory:' || typeof clock !== 'function'
+  if (typeof file !== 'string' || !file || file === ':memory:' || typeof clock !== 'function' || typeof existingOnly !== 'boolean'
       || !Number.isSafeInteger(sessionTtlMs) || sessionTtlMs < 1000
       || !Number.isSafeInteger(invitationTtlMs) || invitationTtlMs < 1000) {
     throw new TypeError('Parámetros de base de datos de prueba inválidos');
   }
-  mkdirSync(dirname(file), {recursive: true});
+  if (existingOnly) {
+    if (!lstatSync(file).isFile()) throw new Error('SOURCE_NOT_REGULAR_FILE');
+  } else mkdirSync(dirname(file), {recursive: true});
   const db = new DatabaseSync(file);
   try {
     db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=4000;');
     // Reject unknown/future versions before writing anything to this database.
     // Adopt metadata version 0 only when the former lab schema matches exactly.
-    initializeSchema(db, () => db.exec(CCW_SCHEMA_SQL));
+    if (existingOnly) {
+      if (inspectSchema(db).status !== 'current') throw new Error('DATABASE_NOT_INITIALIZED');
+    } else initializeSchema(db, () => db.exec(CCW_SCHEMA_SQL));
     db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
   } catch (error) {
     db.close();
@@ -101,7 +106,7 @@ export function openSqliteComposition({file, clock = Date.now,
   const sessions = {
     async provisionAccount({handle, password} = {}) {
       const h = normalizeHandle(handle);
-      if (!h || typeof password !== 'string' || password.length < 12 || password.length > 256 || password.includes('\0')) return denied('INVALID_ACCOUNT');
+      if (!h || !validPassword(password)) return denied('INVALID_ACCOUNT');
       const salt = randomBytes(16);
       const passwordHash = await scrypt(password, salt, 64, KDF);
       const id = randomUUID();
@@ -116,15 +121,23 @@ export function openSqliteComposition({file, clock = Date.now,
     },
     async logIn({handle, password} = {}) {
       const h = normalizeHandle(handle);
-      if (typeof password !== 'string' || password.length < 12 || password.length > 256) return denied('INVALID_CREDENTIALS');
+      if (!validPassword(password)) return denied('INVALID_CREDENTIALS');
       const account = h ? selectAccount.get(h) : null;
       const salt = account ? Buffer.from(account.salt, 'hex') : Buffer.alloc(16, 0);
       const candidate = await scrypt(password, salt, 64, KDF);
       if (!account || !timingSafeEqual(candidate, Buffer.from(account.password_hash, 'hex'))) return denied('INVALID_CREDENTIALS');
-      const token = randomToken(), expiresAt = clock() + sessionTtlMs;
-      db.prepare('INSERT INTO sessions(token_digest,user_id,expires_at) VALUES (?,?,?)')
-        .run(digest(token), account.id, expiresAt);
-      return {ok: true, token, expiresAt};
+      // The asynchronous KDF can finish after a password reset on another
+      // process. Only issue a session if the credential used is still current
+      // under the same writer lock used for resetting and revoking sessions.
+      return atomic(() => {
+        const live = selectAccount.get(h);
+        if (!live || live.id !== account.id || live.salt !== account.salt ||
+            live.password_hash !== account.password_hash) return denied('INVALID_CREDENTIALS');
+        const token = randomToken(), expiresAt = clock() + sessionTtlMs;
+        db.prepare('INSERT INTO sessions(token_digest,user_id,expires_at) VALUES (?,?,?)')
+          .run(digest(token), live.id, expiresAt);
+        return {ok:true, token, expiresAt};
+      });
     },
     resolveSession(token) {
       if (typeof token !== 'string' || token.length > 256 || token.length < 20) return null;
@@ -136,6 +149,35 @@ export function openSqliteComposition({file, clock = Date.now,
       return {ok:true};
     }
   };
+
+  // Trusted local operator only. No HTTP route or end-user authorization
+  // is attached to these operations. Account IDs and match membership survive.
+  const accountAdmin = Object.freeze({
+    async resetPassword({handle, password} = {}) {
+      const h = normalizeHandle(handle);
+      if (!h || !validPassword(password)) return denied('INVALID_ACCOUNT');
+      const salt = randomBytes(16);
+      const passwordHash = await scrypt(password, salt, 64, KDF);
+      return atomic(() => {
+        const account = selectAccount.get(h);
+        if (!account) return denied('ACCOUNT_NOT_FOUND');
+        db.prepare('UPDATE accounts SET salt=?, password_hash=? WHERE id=?')
+          .run(salt.toString('hex'), passwordHash.toString('hex'), account.id);
+        const revoked = db.prepare('DELETE FROM sessions WHERE user_id=?').run(account.id).changes;
+        return {ok:true, handle:h, revokedSessions:Number(revoked)};
+      });
+    },
+    revokeSessions({handle} = {}) {
+      const h = normalizeHandle(handle);
+      if (!h) return denied('INVALID_ACCOUNT');
+      return atomic(() => {
+        const account = selectAccount.get(h);
+        if (!account) return denied('ACCOUNT_NOT_FOUND');
+        const revoked = db.prepare('DELETE FROM sessions WHERE user_id=?').run(account.id).changes;
+        return {ok:true, handle:h, revokedSessions:Number(revoked)};
+      });
+    }
+  });
 
   const invitations = {
     createMatch({sessionToken} = {}) {
@@ -595,7 +637,7 @@ export function openSqliteComposition({file, clock = Date.now,
 
   let closed = false;
   function close() {if (!closed) {db.close(); closed = true;}}
-  return Object.freeze({identity:sessions, invitations, getStore, close,
+  return Object.freeze({identity:sessions, accountAdmin, invitations, getStore, close,
     /** Raw DB access FOR INTEGRATION TESTS ONLY; never expose to HTTP. */
     unsafeTestDatabase:()=>db});
 }

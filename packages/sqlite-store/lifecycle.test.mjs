@@ -177,4 +177,15 @@ test('CLI: nonexistent source must fail without creating an empty database',()=>
  assert.notEqual(p.status,0);
  await assert.rejects(stat(source),{code:'ENOENT'});
  await assert.rejects(stat(target),{code:'ENOENT'});
+ // Operator account actions must also reject incomplete/unrecognized DBs.
+ const cli=(...args)=>spawnSync(process.execPath,[fileURLToPath(tool),...args],{encoding:'utf8',timeout:15000});
+ const empty=join(dir,'empty.sqlite');await writeFile(empty,'');
+ for(const [operation,...extra] of [['account-list'],['account-create','alice'],['account-reset','alice'],['account-revoke','alice']]){
+  for(const file of [source,empty]){
+   const result=cli(operation,file,...extra);
+   assert.notEqual(result.status,0);assert.equal(result.stdout,'');
+  }
+  await assert.rejects(stat(source),{code:'ENOENT'});
+  assert.equal((await stat(empty)).size,0);
+ }
 }));
