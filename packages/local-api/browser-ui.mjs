@@ -71,6 +71,7 @@ function clearDeckFeedback() {
 }
 let cached = null;
 let signedInHandle = null;
+let recovery=null;
 let matchListSequence=0,matchListCursors=[null],matchListNext=null;
 const privateScope = createPrivateViewScope();
 let movementBoard = null;
@@ -142,7 +143,7 @@ function updatePanels() {
     lobbyStatus !== 'READY' ? 'invite' :
       typeof cached?.phase === 'string' ? 'game' : 'ready';
   el('login-form').hidden = Boolean(signedInHandle);
-  el('logout').disabled = !signedInHandle;
+  el('logout').disabled = !signedInHandle&&!recovery;
   el('list-matches').disabled = !signedInHandle;
   syncLobbyWatch(mode,matchId);
   const key = [signedInHandle ?? '', matchId ?? '', mode].join(':');
@@ -1288,7 +1289,59 @@ function clearMatchPresentation() {
   clearDeckFeedback();
   renderDeck();
 }
+// A transient session failure must hide all private information immediately.
+// Keep only an in-memory destination. Never store or resubmit a pending action.
+function cancelRecovery(){
+  if(!recovery)return;
+  clearInterval(recovery.timer);
+  recovery=null;
+  el('logout').disabled=!signedInHandle;
+}
+function scheduleRecovery(handle,id){
+  const job={handle,id,busy:false,expires:Date.now()+240000};
+  recovery=job;
+  job.timer=setInterval(resumeMatch,12000);
+  job.timer.unref?.();
+  el('logout').disabled=false;
+  message('No se puede verificar la identidad. Se reintentará recuperar la partida.');
+}
+async function resumeMatch(){
+  const job=recovery;
+  if(!job)return;
+  if(Date.now()>=job.expires){
+    cancelRecovery();
+    message('Vuelve a identificarte para recuperar la partida.');
+    return;
+  }
+  if(document.hidden||job.busy)return;
+  job.busy=true;
+  try{
+    const data=await api('GET','/api/session');
+    if(recovery!==job||document.hidden)return;
+    cancelRecovery();
+    if(data?.handle!==job.handle||Date.now()>=job.expires){
+      message('Comprueba tu sesión y vuelve a abrir la partida.');
+      return;
+    }
+    signedInHandle=data.handle;
+    el('current').textContent='Conectado: '+data.handle;
+    el('match-id').value=job.id;
+    selectActiveMatch(job.id);
+    revisionRefresh.setPaused(false);
+    revisionRefresh.request();
+    message('Sesión recuperada.');
+  }catch(error){
+    if(recovery===job&&/^4[0-9]{2}:/.test(error.message)){
+      cancelRecovery();
+      el('current').textContent='Sin sesión';
+      message('Vuelve a identificarte para recuperar la partida.');
+    }
+  }finally{job.busy=false;}
+}
+window.addEventListener('online',resumeMatch);
+el('login-form').addEventListener('input',cancelRecovery);
 function clearPrivateView() {
+  cancelRecovery();
   signedInHandle = null;
   clearMyMatches();
   privateScope.reset();
@@ -1298,6 +1351,7 @@ function clearPrivateView() {
   updatePanels();
 }
 function selectActiveMatch(id) {
+  cancelRecovery();
   // Programmatic navigation (create/accept) must clear private tokens too,
   // not just edits from the match-id input event.
   if (privateScope.capture().matchId !== id) {
@@ -1364,6 +1418,7 @@ document.addEventListener('visibilitychange', async () => {
     revisionRefresh.setPaused(true);
     return;
   }
+  if(recovery)return resumeMatch();
   // Confirm the current cookie identity before resuming deferred notices.
   if (!await session() || document.hidden) return;
   // A second visibilitychange may hide the tab while the session GET awaits.
@@ -1380,6 +1435,8 @@ window.addEventListener('beforeunload', closeUpdates);
 async function api(method,path,data) {
   const res = await fetch(path, {
     method, credentials:'same-origin', cache:'no-store',
+    ...(method==='GET'&&typeof AbortSignal!=='undefined'&&AbortSignal.timeout?
+      {signal:AbortSignal.timeout(15000)}:{}),
     headers: method === 'GET' ? {} : {'content-type':'application/json','x-ccw-request':'1'},
     ...(data===undefined ? {} : {body:JSON.stringify(data)})
   });
@@ -1416,10 +1473,13 @@ async function session() {
       el('current').textContent='Sin sesión';
       message('La sesión ha caducado o se ha cerrado.');
     } else {
-      // Treat a failed identity check as unverified: keep no old hand visible.
+      const handle=signedInHandle;
+      const recover=handle&&ticket.matchId&&ticket.matchId===cached?.matchId&&
+        (error instanceof TypeError||error.name==='TimeoutError'||/^5[0-9]{2}:/.test(error.message));
       closeUpdates();clearPrivateView();
       el('current').textContent='No se ha podido verificar la sesión';
-      message('No se puede verificar la identidad; vuelve a identificarte.');
+      if(recover)scheduleRecovery(handle,ticket.matchId);
+      else message('No se puede verificar la identidad; vuelve a identificarte.');
     }
     return false;
   }
@@ -1631,6 +1691,7 @@ action('create',async()=>{
   return privateScope.isCurrent(nextTicket,result.matchId);
 });
 el('match-id').addEventListener('input', () => {
+  cancelRecovery();
   if (el('match-id').value.trim() !== updateMatchId) {
     privateScope.reset();closeUpdates();inspectionSequence++;
     clearMatchPresentation();

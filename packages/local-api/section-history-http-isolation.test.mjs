@@ -804,8 +804,9 @@ test('HTTP: agreed physical close combat, battle back victory and durable retry'
   [c.cardInstances[i],c.cardInstances[j]]=[c.cardInstances[j],c.cardInstances[i]];
   return {...c,randomIndex:n=>n-1};
  }};
- const {origin}=await start({browser:true,ancientsBrowserLab:true,ancientsScenarioCatalog:catalog});
- const {request}=await createHttpAncientsMatch(origin);
+ let {origin}=await start({browser:true,ancientsBrowserLab:true,ancientsScenarioCatalog:catalog});
+ const {request:send}=await createHttpAncientsMatch(origin);
+ const request=(side,path,body,base=origin)=>send(side,path,body,base);
  assert.equal((await request('A','/initialize',{scenarioId:scenario.id})).status,201);
  const view=async(side,base=origin)=>{
   const response=await request(side,'',undefined,base);
@@ -831,6 +832,13 @@ test('HTTP: agreed physical close combat, battle back victory and durable retry'
   assert.deepEqual(await view(side),before);
   assert.equal(before.revision,revision);
  };
+ const reconnect=async()=>{
+  const before=await Promise.all(['A','B'].map(side=>view(side)));
+  await reopen();
+  ({origin}=await start({browser:true,ancientsBrowserLab:true}));
+  assert.deepEqual(await Promise.all(['A','B'].map(side=>view(side))),before);
+  assert.equal((await request('C')).status,404);
+ };
  const a0=await view('A'),b0=await view('B');
  assert.equal(a0.turn,'B');assert.equal(a0.diceModeAgreement.mode,'DIGITAL');
  for(const card of b0.yourHand)assert.equal(JSON.stringify(a0).includes(card.instanceId),false);
@@ -851,10 +859,19 @@ test('HTTP: agreed physical close combat, battle back victory and durable retry'
  await run('A','ASSIGN_SECTION_ORDERS',{unitIds:['a1'],leaderIds:[]});
  await run('A','MOVE_SECTION_FOOT_PATH_V2',{unitId:'a1',path:[{col:5,row:4}]});
  await run('A','FINISH_SECTION_MOVEMENT_LAB');
+ // Restore the pending agreement, compensate and continue to a real outcome.
+ const proposal=await run('A','REQUEST_MOVE_CORRECTION');
+ await reconnect();
+ assert.equal((await request('A','/commands',proposal)).body.code,'ALREADY_APPLIED');
+ await run('B','ANSWER_MOVE_CORRECTION',{accept:true});
+ assert.equal((await view('A')).board.find(u=>u.id==='a1').row,5);
+ await run('A','MOVE_SECTION_FOOT_PATH_V2',{unitId:'a1',path:[{col:5,row:4}]});
+ await run('A','FINISH_SECTION_MOVEMENT_LAB');
  const candidate=(await view('A')).combatLab.candidates.find(c=>c.attackerId==='a1'&&c.targetId==='b1');
  assert.equal(candidate?.kind,'CLOSE_PREVIEW');assert.equal(candidate.diceCount,5);
  await run('A','PREPARE_SECTION_CLOSE_LAB',{attackerId:'a1',targetId:'b1'});
  assert.equal((await view('B')).diceLab.canDeclineFirstStrike,true);
+ await reconnect();
  await run('B','DECLINE_SECTION_FIRST_STRIKE_LAB');
  await reject('A','ROLL_SECTION_RANGED_DIGITAL_LAB',{},'DICE_MODE_MISMATCH');
  await run('A','DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:Array(5).fill('LIGHT')});
@@ -874,6 +891,7 @@ test('HTTP: agreed physical close combat, battle back victory and durable retry'
  const disputed=await view('B');
  assert.equal(disputed.diceLab.blocks.a1,4);assert.equal(disputed.diceLab.victory.winner,null);
  assert.equal(disputed.diceLab.canRetryPhysical,true);
+ await reconnect();
  await run('B','RETRY_SECTION_PHYSICAL_LAB');
  await run('B','DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:lethal});
  const winning=await run('A','REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true});

@@ -872,3 +872,9 @@ En las partidas nuevas con rectificación de movimientos habilitada se puede sol
 Durante la solicitud, el rival puede aceptar o rechazar y el solicitante puede retirarla. La partida espera hasta que se tome una decisión. Aceptar restaura la situación previa al movimiento y reabre la fase. Rechazar o retirar conserva el movimiento y el cierre. El historial público registra las decisiones y la revisión afectada. La copia previa se mantiene privada. No permite repetir azar, recuperar cartas reveladas ni deshacer combates.
 
 Regresión de 75 suites en Linux con Node 24.24.0, 1.152 pruebas superadas y ninguna omitida. Comprobados el acuerdo tras reabrir SQLite, los reintentos, las revisiones desactualizadas, la reproducción del historial y los controles en interfaz simulada. Quedan fuera de esta entrega la rectificación general de otros tipos de acción y la aceptación visual con dos navegadores.
+
+## V73 — Recuperación de partidas tras desconexiones
+
+Si la comprobación de identidad falla temporalmente, se ocultan los datos privados. La pestaña conserva en memoria el identificador de la partida y el nombre de usuario para recuperarla. Durante un máximo de cuatro minutos, con la pestaña visible, se reintenta cada doce segundos y al recuperar la conexión o volver a la pestaña. Solo se vuelve a consultar la partida si el servidor confirma la misma cuenta. No se reenvían acciones. Si caduca el plazo, hay que volver a identificarse y abrir la partida.
+
+Se probaron dos partidas sintéticas hasta la victoria. En una se reinició el servidor y se reabrió SQLite durante una rectificación, una decisión defensiva y una disputa de dados. Se comprobó la vista de ambos participantes y el rechazo de un tercero. La recuperación de la interfaz se probó con un navegador simulado. Sigue pendiente la validación visual con dos navegadores reales.

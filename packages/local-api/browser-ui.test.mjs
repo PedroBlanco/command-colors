@@ -866,3 +866,35 @@ test('bilateral movement correction shows only the current player’s decisions'
  await el('logout').dispatch('click');
  assert.equal(el('move-review').hidden,true);
 }));
+
+test('temporary identity outage resumes a pending decision only for the same player',async()=>{
+ for(const changed of [false,true])await withBrowser(async ctx=>{
+   const el=ctx.element;
+   await el('login-form').dispatch('submit');
+   Object.assign(ctx.state,{lobby:'READY',lab:true,labCombatClosed:true,labPhase:'LAB_RESOLUTION_PENDING',
+     labTurn:'B',labRevision:5,moveReview:{revision:3,pending:true,requester:'B'}});
+   el('match-id').value=MATCH;
+   await el('refresh').dispatch('click');
+   assert.equal(el('accept-move-review').hidden,false);
+   const original=globalThis.fetch;
+   globalThis.fetch=async path=>{throw new TypeError('offline');};
+   try{await el('refresh').dispatch('click');}finally{globalThis.fetch=original;}
+   assert.equal(el('match-id').value,'');
+   assert.equal(el('ancients-controls').hidden,true);
+   const before=ctx.requests.length;
+   ctx.document.hidden=true;
+   await ctx.window.dispatch('online');
+   await ctx.pulseLobby();
+   assert.equal(ctx.requests.length,before);
+   if(changed)globalThis.fetch=(path,opt)=>path==='/api/session'?
+     Promise.resolve({ok:true,status:200,json:async()=>({authenticated:true,handle:'bob'})}):original(path,opt);
+   ctx.document.hidden=false;
+   await ctx.document.dispatch('visibilitychange');
+   await nextTurn();
+   assert.equal(el('match-id').value,changed?'':MATCH);
+   assert.equal(el('accept-move-review').hidden,changed);
+   assert.equal(ctx.requests.slice(before).some(r=>r.method!=='GET'),false);
+   if(changed)assert.equal(ctx.requests.length,before);
+   else assert.equal(ctx.feeds.at(-1).closed,false);
+ });
+});
