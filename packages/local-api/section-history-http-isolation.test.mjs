@@ -693,7 +693,8 @@ test('HTTP: imported scenario selected by owner survives a server without the ca
  const url='/api/matches/'+matchId,lab=url+'/ancients-lab';
  const view=async(base,cookie,path=lab)=>{const res=await fetch(base+path,{headers:{cookie}});assert.equal(res.status,200);return await res.json();};
  const init=async(cookie,body)=>fetch(origin+lab+'/initialize',{method:'POST',headers:{cookie,origin,'x-ccw-request':'1','content-type':'application/json'},body:JSON.stringify(body)});
- assert.ok((await view(origin,alice,url)).ancientsScenarios.some(s=>s.id==='ford-example-v1'));
+ const entry=(await view(origin,alice,url)).ancientsScenarios.find(s=>s.id==='ford-example-v1');
+ assert.deepEqual(entry.preview,{startingSide:'B',handSizes:{A:4,B:5},victoryTargets:{A:3,B:3},objectiveCount:2,features:[]});
  assert.equal((await view(origin,bob,url)).ancientsScenarios,undefined);
  assert.equal((await init(bob,{scenarioId:'ford-example-v1'})).status,403);
  assert.equal((await init(alice,{scenarioId:'ford-example-v1',board:{}})).status,400);

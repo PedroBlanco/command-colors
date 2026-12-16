@@ -473,13 +473,20 @@ test('browser: explicit loopback Ancients mode uses distinct authenticated route
  ctx.state.lobby='READY';
  await ctx.element('refresh').dispatch('click');
  assert.equal(ctx.element('ancients-start').disabled,false);
- ctx.state.scenarios=[{id:'demo-v1',title:'Demo'},{id:'open-field-v1',title:'Campo abierto'}];
+ ctx.state.scenarios=[{id:'demo-v1',title:'Demo'},{id:'open-field-v1',title:'Campo abierto',
+   preview:{startingSide:'B',handSizes:{A:4,B:5},victoryTargets:{A:5,B:6},objectiveCount:2,features:['reserve']}}];
  await ctx.element('refresh').dispatch('click');
  assert.deepEqual(ctx.element('ancients-scenario').children.map(o=>o.value),['demo-v1','open-field-v1']);
+ const preview=ctx.element('ancients-preview');
+ assert.equal(preview.hidden,true);
  ctx.element('ancients-scenario').value='open-field-v1';
+ await ctx.element('ancients-scenario').dispatch('change');
+ assert.equal(preview.hidden,false);
+ assert.match(preview.textContent,/Empieza Bando B.*4 cartas.*5 medallas.*5 cartas.*6 medallas.*territoriales \(2\).*reservas/);
  assert.equal(ctx.element('deck-initialize').disabled,false);
  await ctx.element('ancients-start').dispatch('click');
  assert.equal(ctx.state.lab,true);
+ assert.equal(preview.textContent,'');
  assert.equal(ctx.element('deck-panel').hidden,true);
  assert.equal(ctx.element('deck-initialize').disabled,true);
  assert.equal(ctx.element('turn').disabled,true);

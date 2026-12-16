@@ -671,6 +671,30 @@ function renderMoveReview(state){
     (review.pending?(own?'Has pedido rectificar':'Tu rival pide rectificar'):'Puedes solicitar rectificar')+
     ' el movimiento #'+review.revision+'. Si se acepta, se deshace ese movimiento y se reabre la fase.';
 }
+function renderScenarioPreview(){
+  const panel=el('ancients-preview');
+  panel.textContent='';
+  panel.hidden=true;
+  if(el('ancients-scenario-label').hidden)return;
+  const entry=cached?.ancientsScenarios?.find(s=>s.id===el('ancients-scenario').value);
+  const info=entry?.preview;
+  if(!info)return;
+  const labels={sacredBand:'Banda Sagrada',handGrowth:'ampliación de mano',
+    leaderLoss:'victoria por pérdida de líder',unitExit:'salida de unidades',reserve:'reservas'};
+  const name=side=>entry.factions?.[side]?entry.factions[side]+' ('+side+')':'Bando '+side;
+  const lines=['Empieza '+name(info.startingSide)+'.'];
+  for(const side of ['A','B']){
+    const cards=info.handSizes[side],target=info.victoryTargets[side];
+    lines.push(name(side)+' · '+cards+(cards===1?' carta':' cartas')+' de inicio · '+
+      target+(target===1?' medalla':' medallas')+' para ganar.');
+  }
+  if(info.objectiveCount)lines.push('Objetivos territoriales ('+info.objectiveCount+').');
+  const features=info.features.map(key=>labels[key]).filter(Boolean);
+  if(features.length)lines.push('Reglas especiales · '+features.join(', ')+'.');
+  panel.textContent=lines.join(' ');
+  panel.hidden=false;
+}
+el('ancients-scenario').addEventListener('change',renderScenarioPreview);
 function renderAncients() {
   const lab=cached?.status==='LAB_ONLY';
   const ready=lobbyStatus==='READY'&&Boolean(cached?.matchId);
@@ -685,6 +709,7 @@ function renderAncients() {
   for(const entry of available){const option=document.createElement('option');option.value=entry.id;option.textContent=entry.title+(entry.provenance?.kind==='OFFICIAL'?' — oficial':entry.provenance?.kind==='COMMUNITY'?' — comunidad':entry.provenance?.kind==='ORIGINAL'?' — original':'');scenarioSelect.appendChild(option);}
   if(available.some(e=>e.id===selectedScenario))scenarioSelect.value=selectedScenario;
   el('ancients-scenario-label').hidden=el('ancients-start').disabled||!available.length;
+  renderScenarioPreview();
   el('ancients-refresh').disabled=!ready;
   el('ancients-controls').hidden=!lab;
   renderAncientsFinal(lab?cached:{});

@@ -268,3 +268,11 @@ node scripts/browser-lab.mjs --candidate --scenarios .local-data/scenarios
 ```
 
 `--candidate` activa Ancients y la puerta estricta anterior. La opción `--scenarios` sin `--candidate` permite el catálogo de laboratorio y también activa Ancients. La configuración por entorno sigue admitida. `--check` carga y valida el catálogo con el mismo procedimiento del arranque; consulta el esquema SQLite en solo lectura si la base existe, informa si se aprovisionarían cuentas de prueba y finaliza sin crear base, sesiones ni listener. No prueba disponibilidad del puerto; el arranque real vuelve a validar el lote antes de abrir SQLite.
+
+### V74 — Vista previa y comprobación del lote privado
+
+Antes de inicializar la partida, el creador puede consultar quién empieza, la mano inicial de cada bando en número de cartas, las medallas necesarias, el número de objetivos territoriales y las categorías de reglas especiales. El resumen se obtiene del catálogo validado y se oculta al iniciar la partida. No contiene cartas, posiciones ni composición de las reservas.
+
+El lote privado de 15 archivos superó la importación estricta, la reproducción inicial y el arranque en modo candidato. Se crearon 15 partidas en SQLite temporal mediante invitaciones HTTP. Las vistas de ambos jugadores coincidieron con la vista previa en turno inicial, tamaños de mano y umbrales de victoria. Las categorías y el número de objetivos coincidieron con los documentos de entrada.
+
+Seis escenarios declararon excepciones. Baecula incluye objetivos de captura, Crimissos incluye la Banda Sagrada, Castulo combina pérdida de líder y salida de unidades, Trebbia incluye reservas y Beneventum II y Trasimeno permiten ampliar la mano. Los otros nueve archivos no declaran excepciones. Queda por cotejar la fidelidad de los datos y comprobar los efectos de estas reglas durante el juego con el lote privado. El repositorio no incluye el lote.

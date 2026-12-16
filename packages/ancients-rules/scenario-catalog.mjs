@@ -119,6 +119,17 @@ export function importAncientsScenario(doc){
   return normalized;
 }
 
+// Public setup facts only. Never include a deck, board, reserve roster or dealt hand.
+function preview(s){
+  const rules=s.specialRules;
+  return {startingSide:s.startingSide,handSizes:{...s.handSizes},victoryTargets:{...s.victoryTargets},
+    objectiveCount:s.objectives?.length??0,
+    features:['sacredBand','handGrowth','leaderLoss','unitExit','reserve'].filter(key=>{
+      const value=rules?.[key];
+      return Array.isArray(value)?value.length>0:Boolean(value);
+    })};
+}
+
 export function createAncientsScenarioCatalog(documents=[],{sourceNames}={}){
   if(!Array.isArray(documents)||documents.length>500||
      (sourceNames!==undefined&&(!Array.isArray(sourceNames)||sourceNames.length!==documents.length||
@@ -136,8 +147,8 @@ export function createAncientsScenarioCatalog(documents=[],{sourceNames}={}){
   }
   return Object.freeze({
     list:()=>[
-      {id:'demo-v1',title:'Demostración original (38 cartas)',deckId:'demo-38'},
-      ...Array.from(scenarios.values(),s=>({id:s.id,title:s.title+' (60 cartas)',deckId:s.deckId,
+      {id:'demo-v1',title:'Demostración original (38 cartas)',deckId:'demo-38',preview:preview(createAncientsLoopbackSetup())},
+      ...Array.from(scenarios.values(),s=>({id:s.id,title:s.title+' (60 cartas)',deckId:s.deckId,preview:preview(s),
         ...(s.provenance?{geometry:s.geometry,provenance:structuredClone(s.provenance),factions:structuredClone(s.factions)}:{})}))
     ],
     setup:(id='demo-v1')=>id==='demo-v1'?createAncientsLoopbackSetup():
