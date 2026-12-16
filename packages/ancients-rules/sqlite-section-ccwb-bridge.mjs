@@ -47,6 +47,21 @@ function rememberVerifiedPrefix(db,entry){
 
 const denied=(status,code)=>Object.freeze({status,code});
 const exact=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Before V67 the plan's discriminator overwrote these five public event kinds.
+// Permit the exact historical serialization only; never ignore other differences.
+const legacyPreparedKinds=Object.freeze({
+  SECTION_RANGED_PREPARED_LAB:'RANGED_PREVIEW',
+  SECTION_CLOSE_PREPARED_LAB:'CLOSE_PREVIEW',
+  SECTION_BONUS_CLOSE_PREPARED_LAB:'CLOSE_PREVIEW',
+  SECTION_FIRST_STRIKE_PREPARED_LAB:'CLOSE_PREVIEW',
+  SECTION_BATTLE_BACK_PREPARED_LAB:'CLOSE_PREVIEW'
+});
+function matchesPublicEvent(saved,event){
+  const expected={...event,visibility:'public'};
+  return exact(saved,expected)||(Object.hasOwn(legacyPreparedKinds,event.kind)&&
+    exact(saved,{...expected,kind:legacyPreparedKinds[event.kind]}));
+}
+
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype;
 const parse=row=>{
   if (!row||row.guest_id===null)throw new Error('MATCH_NOT_READY');
@@ -105,7 +120,7 @@ export function createSqliteAncientsSectionBridge({db,matchId,getRow,atomic}={})
         throw new Error('SECTION_CCWB_HISTORY_REPLAY_FAILED');
       const evt=storedEvents[i],saved=JSON.parse(evt.payload),key=storedKeys[i];
       if(evt.sequence!==revision||evt.visibility!=='public'||
-         !exact(saved,{...step.publicEvent,visibility:'public'})||
+         !matchesPublicEvent(saved,step.publicEvent)||
          key.actor!==command.actor||key.committed_revision!==revision)
         throw new Error('SECTION_CCWB_HISTORY_TAMPERED');
       checkSectionJournalSignature({

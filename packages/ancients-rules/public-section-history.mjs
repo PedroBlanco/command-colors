@@ -61,8 +61,18 @@ function eventTitle(kind){
  if(kind==='SECTION_PHYSICAL_ROLL_RETRY_LAB')return 'Repetición de dados de combate';
  return 'Acción registrada';
 }
+// Older persisted preparation events used the preview kind. Their verified
+// flags identify the precise public action without rewriting stored rows.
+function preparedHistoryKind(event){
+ if(event.kind==='RANGED_PREVIEW')return 'SECTION_RANGED_PREPARED_LAB';
+ if(event.kind!=='CLOSE_PREVIEW')return event.kind;
+ if(event.firstStrike===true)return 'SECTION_FIRST_STRIKE_PREPARED_LAB';
+ if(event.battleBack===true)return 'SECTION_BATTLE_BACK_PREPARED_LAB';
+ if(event.bonusClose===true)return 'SECTION_BONUS_CLOSE_PREPARED_LAB';
+ return 'SECTION_CLOSE_PREPARED_LAB';
+}
 function describe(event,corrected=false){
- const kind=event.kind, title=eventTitle(kind);
+ const kind=preparedHistoryKind(event), title=eventTitle(kind);
  const details=[];
  const add=(label,value)=>{if(value!==null&&value!==undefined&&value!=='')details.push(label+': '+value);};
  const addDice=(label,faces,mode)=>{const text=dice(faces);if(text)add(label+(source(mode)?' ('+source(mode)+')':''),text);};

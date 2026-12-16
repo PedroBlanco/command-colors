@@ -186,7 +186,7 @@ test('foreign, fabricated and unstaged leader IDs return the same denial',()=>{
 
 test('trusted terrain cannot be omitted; leader preview does not mutate board',()=>{
   const {state}=readyLeader(),before=structuredClone(state);
-  for(const serverContext of [undefined,{}, {terrain:[{col:2,row:5,kind:'MARSH'}]}])
+  for(const serverContext of [undefined,{}, {terrain:[{col:2,row:5,kind:'UNKNOWN_TERRAIN'}]}])
     assert.throws(()=>checkLeader(state,{serverContext}),/INVALID_STAGED_LEADER_CONTEXT|INVALID_LEADER_TERRAIN_MAP/);
   assert.equal(checkLeader(state,{path:[at(2,6)]}).reason,'NON_ADJACENT_HEX');
   assert.equal(checkLeader(state,{path:[at(2,5),at(2,6),at(2,7),at(2,8)]})

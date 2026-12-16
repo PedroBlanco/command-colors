@@ -623,6 +623,12 @@ function screenClosePlan(state,attackerId,targetId,evadePath=undefined,battleBac
     ...(elephantAttack?{elephantAttack:true}:{}),...(elephantMountedDefense?{elephantMountedDefense:true}:{}),...(chariotDefense?{chariotDefense:true}:{}),...(loneLeader?{loneLeader:true}:{})}};
 }
 
+// Preserve the journal event discriminator instead of overwriting it with the plan discriminator.
+function preparedCombatEvent(kind,side,plan,extra={}){
+  const {kind:planKind,...fields}=plan;
+  return {kind,side,...fields,...extra};
+}
+
 function bonusCloseCandidates(state){
   const last=state.diceLab?.last;
   if(!last?.momentum?.bonusPending||state.combatLab.plan)return [];
@@ -1386,7 +1392,7 @@ function reduceSectionHistoryLabCore(state,command,physicalDraw,previewOnly){
     const checked=screenRangedPlan(state,command.attackerId,command.targetId);
     if(!checked.accepted)return checked;
     next.combatLab.plan=checked.plan;
-    publicEvent={kind:'SECTION_RANGED_PREPARED_LAB',side,...checked.plan,combatResolved:false};
+    publicEvent=preparedCombatEvent('SECTION_RANGED_PREPARED_LAB',side,checked.plan,{combatResolved:false});
   }else if(command.type==='PREPARE_SECTION_CLOSE_LAB'){
     if(state.combatLab?.plan)return reject('COMBAT_PLAN_PENDING');
     const bonusClose=!!state.diceLab?.last?.momentum?.bonusPending;
@@ -1395,7 +1401,7 @@ function reduceSectionHistoryLabCore(state,command,physicalDraw,previewOnly){
     next.combatLab.plan=checked.plan;
     if(bonusClose)next.diceLab.last.momentum.bonusPending=false;
     if(next.diceLab.firstStrike&&!checked.plan.loneLeader)next.diceLab.firstStrike.window=true;
-    publicEvent={kind:bonusClose?'SECTION_BONUS_CLOSE_PREPARED_LAB':'SECTION_CLOSE_PREPARED_LAB',side,...checked.plan,combatResolved:false};
+    publicEvent=preparedCombatEvent(bonusClose?'SECTION_BONUS_CLOSE_PREPARED_LAB':'SECTION_CLOSE_PREPARED_LAB',side,checked.plan,{combatResolved:false});
   }else if(['ACCEPT_SECTION_FIRST_STRIKE_LAB','DECLINE_SECTION_FIRST_STRIKE_LAB'].includes(command.type)){
     const f=state.diceLab?.firstStrike,plan=state.combatLab?.plan;
     if(!f?.window||side===state.turn||!plan)return reject('FIRST_STRIKE_NOT_AVAILABLE');
@@ -1413,7 +1419,7 @@ function reduceSectionHistoryLabCore(state,command,physicalDraw,previewOnly){
       next.discardPile.push(next.hands[side].splice(index,1)[0]);
       reaction.replacements++;
       next.combatLab.plan=reversed.plan;
-      publicEvent={kind:'SECTION_FIRST_STRIKE_PREPARED_LAB',side,...reversed.plan};
+      publicEvent=preparedCombatEvent('SECTION_FIRST_STRIKE_PREPARED_LAB',side,reversed.plan);
     }
   }else if(command.type==='CHOOSE_SECTION_UNIT_EVADE_LAB'){
     const plan=state.combatLab?.plan;
@@ -1436,7 +1442,7 @@ function reduceSectionHistoryLabCore(state,command,physicalDraw,previewOnly){
     if(!checked.accepted)return checked;
     next.diceLab.last.battleBackPending=false;
     next.combatLab.plan=checked.plan;
-    publicEvent={kind:'SECTION_BATTLE_BACK_PREPARED_LAB',side,...checked.plan,combatResolved:false};
+    publicEvent=preparedCombatEvent('SECTION_BATTLE_BACK_PREPARED_LAB',side,checked.plan,{combatResolved:false});
   }else if(command.type==='DECLINE_SECTION_BATTLE_BACK_LAB'){
     if(!(state.diceLab?.version>=11)||!state.diceLab?.last?.battleBackPending||side===state.turn)
       return reject('BATTLE_BACK_NOT_AVAILABLE');

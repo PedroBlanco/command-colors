@@ -2301,6 +2301,7 @@ test('official geometry journal: legal diagonal, forbidden short-row cell, close
  const initial=init({...imported,cardInstances:setup.cardInstances,randomIndex:n=>n-1});let s=initial;const log=[];
  const run=(type,fields={},actor=s.turn)=>{const c=cmd(type,s.revision,{actor,...fields}),r=apply(s,c);assert.equal(r.accepted,true,r.code);log.push(c);s=r.nextState;return r.publicEvent;};
  assert.equal(project(s,'A').scenario.geometry,OFFICIAL_BOARD_GEOMETRY);
+ run('PROPOSE_SECTION_DICE_MODE_LAB',{mode:'PHYSICAL'});run('REVIEW_SECTION_DICE_MODE_LAB',{accept:true},'B');
  run('PLAY_SECTION_CARD',{cardInstanceId:s.hands.A[0].instanceId});
  run('ASSIGN_SECTION_ORDERS',{unitIds:['a1','a2'],leaderIds:[]});
  assert.equal(apply(s,cmd('MOVE_SECTION_FOOT_PATH_V2',s.revision,{unitId:'a1',path:[{col:5,row:3}]})).accepted,false);
@@ -2343,6 +2344,7 @@ test('scenario special rules: Sacred Band, immediate casualty reward, progressiv
   const initial=init({...imported,cardInstances:setup.cardInstances,randomIndex:n=>n-1});let s=initial;const log=[];
   const run=(type,fields={},actor=s.turn)=>{const c=cmd(type,s.revision,{actor,...fields}),r=apply(s,c);assert.equal(r.accepted,true,type+': '+r.code);log.push(c);s=r.nextState;return r.publicEvent;};
   assert.equal(project(s,'B').board.find(u=>u.id==='a1').sacredBand,true);
+  run('PROPOSE_SECTION_DICE_MODE_LAB',{mode:'PHYSICAL'});run('REVIEW_SECTION_DICE_MODE_LAB',{accept:true},'B');
   run('PLAY_SECTION_CARD',{cardInstanceId:s.hands.A[0].instanceId});
   run('ASSIGN_SECTION_ORDERS',{unitIds:['a1'],leaderIds:[]});
   run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_CLOSE_LAB',{attackerId:'a1',targetId:'b1'});
@@ -2382,6 +2384,7 @@ test('scenario decisive leader: elimination, evacuation, distinct score and repl
    const initial=init({...c,randomIndex:n=>n-1});let s=initial;const log=[];
    const run=(type,fields={},actor=s.turn)=>{const command=cmd(type,s.revision,{actor,...fields}),r=apply(s,command);assert.equal(r.accepted,true,type+': '+r.code);log.push(command);s=r.nextState;return r.publicEvent;};
    assert.equal(project(s,'B').scenarioLeaderLoss[0].leaderId,'decisive');
+   run('PROPOSE_SECTION_DICE_MODE_LAB',{mode:'PHYSICAL'});run('REVIEW_SECTION_DICE_MODE_LAB',{accept:true},'B');
    run('PLAY_SECTION_CARD',{cardInstanceId:s.hands.A[0].instanceId});
    run('ASSIGN_SECTION_ORDERS',{unitIds:['a1'],leaderIds:[]});
    run('FINISH_SECTION_MOVEMENT_LAB');run('PREPARE_SECTION_CLOSE_LAB',{attackerId:'a1',targetId:'decisive'});
@@ -3178,6 +3181,15 @@ test('V51 public history is bounded, explicit, readable and does not expose priv
  assert.deepEqual(unknown,{sequence:6,side:'A',title:'Acción registrada',details:[]});
  assert.doesNotMatch(JSON.stringify(history),/PRIVATE_/);
  assert.deepEqual(projectPublicSectionHistory([]),{total:0,firstSequence:null,items:[]});
+ const prep=projectPublicSectionHistory([
+  row(1,{kind:'RANGED_PREVIEW',side:'A',attackerId:'A1',targetId:'B1'}),
+  row(2,{kind:'CLOSE_PREVIEW',side:'A'}),
+  row(3,{kind:'CLOSE_PREVIEW',side:'B',battleBack:true,firstStrike:true}),
+  row(4,{kind:'CLOSE_PREVIEW',side:'B',battleBack:true}),
+  row(5,{kind:'CLOSE_PREVIEW',side:'A',bonusClose:true})
+ ]).items;
+ assert.deepEqual(prep.map(e=>e.title),['Disparo preparado','Combate cuerpo a cuerpo preparado','Primer golpe preparado','Contraataque preparado','Combate adicional preparado']);
+ assert.ok(prep[0].details.includes('Atacante: A1'));
  const long=projectPublicSectionHistory(Array.from({length:SECTION_PUBLIC_HISTORY_LIMIT+10},(_,i)=>row(i+1,{kind:'SECTION_MOVEMENT_CLOSED_LAB',side:'A'})));
  assert.equal(long.items.length,SECTION_PUBLIC_HISTORY_LIMIT);assert.equal(long.firstSequence,11);
  assert.equal(long.total,SECTION_PUBLIC_HISTORY_LIMIT+10);

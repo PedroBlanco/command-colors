@@ -829,6 +829,8 @@ test('HTTP: agreed physical close combat, battle back victory and durable retry'
  assert.equal(finalB.board.some(p=>p.id==='a2'),true);assert.equal(finalB.combatLab.plan,null);
  assert.equal(finalB.diceLab.last.attackKind,'BATTLE_BACK');
  assert.equal(finalA.publicHistory.total,revision);assert.deepEqual(finalA.publicHistory,finalB.publicHistory);
+ assert.ok(finalA.publicHistory.items.some(e=>e.title==='Combate cuerpo a cuerpo preparado'&&e.details.includes('Atacante: a1')));
+ assert.ok(finalA.publicHistory.items.some(e=>e.title==='Contraataque preparado'&&e.details.includes('Atacante: b1')));
  for(const card of finalB.yourHand)assert.equal(JSON.stringify(finalA).includes(card.instanceId),false);
  for(const card of finalA.yourHand)assert.equal(JSON.stringify(finalB).includes(card.instanceId),false);
  await reopen();

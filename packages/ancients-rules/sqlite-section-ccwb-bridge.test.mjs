@@ -512,6 +512,21 @@ test('CCWB: ranged preparation is replayable, server-derived and idempotent',()=
  const event=root.db.prepare('SELECT payload FROM game_events WHERE match_id=? AND sequence=4').get(MATCH);
  assert.equal(JSON.parse(event.payload).kind,'SECTION_RANGED_PREPARED_LAB');
  assert.equal(root.getRow(MATCH).game_revision,4);
+ assert.equal(second.bridge.view('B').publicHistory.items.at(-1).title,'Disparo preparado');
+ // The pre-V67 serializer wrote the preview discriminator. Reopen using a
+ // fresh connection, verify the historical form and retry without rewriting.
+ const legacy={...JSON.parse(event.payload),kind:'RANGED_PREVIEW'};
+ const rewrite=root.db.prepare('UPDATE game_events SET payload=? WHERE match_id=? AND sequence=4');
+ rewrite.run(JSON.stringify(legacy),MATCH);
+ const third=connect();
+ assert.deepEqual(third.bridge.view('B'),second.bridge.view('B'));
+ assert.equal(third.bridge.dispatch(attack).code,'ALREADY_APPLIED');
+ assert.equal(root.db.prepare('SELECT payload FROM game_events WHERE match_id=? AND sequence=4').get(MATCH).payload,JSON.stringify(legacy));
+ // Compatibility must not relax the remaining replay checks.
+ rewrite.run(JSON.stringify({...legacy,diceCount:99}),MATCH);
+ assert.throws(()=>third.bridge.view('B'),/SECTION_CCWB_HISTORY_TAMPERED/);
+ rewrite.run(JSON.stringify({...legacy,kind:'CLOSE_PREVIEW'}),MATCH);
+ assert.throws(()=>third.bridge.view('B'),/SECTION_CCWB_HISTORY_TAMPERED/);
 }));
 
 test('CCWB dice: physical declaration, opponent review and nonlethal hits survive reopen and idempotent retry',()=>fixture(({root,connect})=>{

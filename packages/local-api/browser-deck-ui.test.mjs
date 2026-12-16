@@ -14,7 +14,8 @@ async function withBrowser(run, {onMoveCommand=null,onInvite=null}={}) {
  const clearInterval=id=>intervals.delete(id);
  function element(id) {
    if(!elements.has(id))elements.set(id,{
-     value:'',textContent:'',disabled:false,hidden:false,children:[],listeners:new Map(),
+     value:'',textContent:'',disabled:false,hidden:false,children:[],listeners:new Map(),attributes:{},
+     setAttribute(name,value){this.attributes[name]=value;},
      addEventListener(type,fn){this.listeners.set(type,fn)},
      async dispatch(type){await this.listeners.get(type)?.({preventDefault(){}})},
      replaceChildren(){this.children=[];this.value=''},
