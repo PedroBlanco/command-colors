@@ -4,7 +4,7 @@
  * come from a trusted server setup, never a request. NOT an official game turn.
  */
 import {validScenarioObjectives,claimScenarioObjectives,projectScenarioObjectives} from './scenario-objectives.mjs';
-import {initializeScenarioRules,validScenarioRules,isSacredBand,applyScenarioHandGrowth,reserveEntryOptions,reserveCanContinue,reserveEntryBattle,RESERVE_ENTRY_TERRAIN_POLICY} from './scenario-special-rules.mjs';
+import {projectScenarioRewards,initializeScenarioRules,validScenarioRules,isSacredBand,applyScenarioHandGrowth,reserveEntryOptions,reserveCanContinue,reserveEntryBattle,RESERVE_ENTRY_TERRAIN_POLICY} from './scenario-special-rules.mjs';
 import {randomInt} from 'node:crypto';
 import {getBoardGeometry,LAB_BOARD_GEOMETRY,OFFICIAL_BOARD_GEOMETRY,officialSectorCells} from '../hex-grid/hex.mjs';
 import {assessAncientsTerrainDiceCap} from './terrain-dice-cap.mjs';
@@ -1721,7 +1721,7 @@ export function projectSectionHistoryLab(state,side){
     ...(ambushOptions(state,side)?{scenarioReserveOptions:ambushOptions(state,side)}:{}),
     ...(state.scenarioRules?.reserve?{scenarioReserveMovableIds:state.diceLab?.marshMovePhysical||state.diceLab?.marshPending?[]:state.board.units.filter(u=>u.side===side&&reserveCanContinue(state,u.id)).map(u=>u.id)}:{}),
     ...(state.scenarioRules?.leaderLoss?{scenarioLeaderLoss:copy(state.scenarioRules.leaderLoss)}:{}),
-    ...(state.scenarioRules?{scenarioHandGrowth:state.scenarioRules.handGrowth.map(rule=>({...copy(rule),granted:state.scenarioRules.granted.includes(rule.id)}))}:{}),
+    ...(state.scenarioRules?projectScenarioRewards(state,sectionVictory(state)?.banners):{}),
     ...(state.revision>=sectionHistoryCommandLimit(state)?{historyLimitReached:true}:{}),
     opponentCardCount:state.hands[other].length,
     drawPileCount:state.drawPile.length,

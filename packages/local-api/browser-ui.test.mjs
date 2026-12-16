@@ -66,7 +66,7 @@ async function withBrowser(run,{owner='alice'}={}) {
           revision:state.labRevision,phase:state.labPhase,yourHand:own,
           opponentCardCount:2,...(state.labPreviousCard?{previousCardEffect:state.labPreviousCard}:{}),board:[
             {id:'unitA',side:'A',col:2,row:7,unitType:'LIGHT_INFANTRY'},
-            {id:'unitB',side:'B',col:10,row:1,unitType:'MEDIUM_CAVALRY'}
+            {id:'unitB',side:'B',col:10,row:1,unitType:state.labSacred?'HEAVY_INFANTRY':'MEDIUM_CAVALRY',sacredBand:state.labSacred}
           ],movedUnitIds:[],orderedUnitIds:state.labPhase==='LAB_RESOLUTION_PENDING'?['unitA']:[],
           leaders:[{id:'leaderA',side:'A',...state.labLeaderAt}],
           orderedLeaderIds:state.labPhase==='LAB_RESOLUTION_PENDING'?
@@ -84,6 +84,7 @@ async function withBrowser(run,{owner='alice'}={}) {
           ...(state.labObjectives?{victoryObjectives:state.labObjectives}:{}),
           ...(state.labUnitExit?{scenarioUnitExit:state.labUnitExit}:{}),
           ...(state.labLeaderLoss?{scenarioLeaderLoss:state.labLeaderLoss}:{}),
+          scenarioReserveStatus:state.labReserveStatus,
           ...(state.labHandGrowth?{scenarioHandGrowth:state.labHandGrowth}:{}),
           combatLab:{movementClosed:state.labCombatClosed,plan:state.labCombatPlan,
             candidates:state.labCombatClosed&&!state.labCombatPlan&&state.labTurn==='A'
@@ -694,7 +695,9 @@ test('browser: history limit and victory block commands, but keep the match read
  ctx.state.labObjectives=[{side:'A',active:true,claimed:true,banners:1,cells:[{col:2,row:7}],mode:'CAPTURE',minUnits:1,occupied:0},
   {side:'B',active:false,claimed:false,banners:1,cells:[{col:3,row:4}],mode:'START_TURN_MAJORITY_CAPTURE',minUnits:2,occupied:2,opponentOccupied:1}];
  ctx.state.labLeaderLoss=[{leaderId:'leaderA',winner:'B',mode:'REMOVED'}];
- ctx.state.labHandGrowth=[{id:'growth',side:'A',trigger:'VICTORY_BANNERS',threshold:2,cards:1,granted:true},{id:'growth2',side:'B',trigger:'OWN_TURN_END',threshold:3,cards:2,granted:false}];
+ ctx.state.labHandGrowth=[{id:'growth',side:'A',trigger:'VICTORY_BANNERS',threshold:2,cards:1,granted:true},{id:'growth2',side:'B',trigger:'OWN_TURN_END',threshold:3,cards:2,granted:false,progress:1}];
+ ctx.state.labSacred=true;
+ ctx.state.labReserveStatus={side:'B',entered:false,firstTurnComplete:false};
  ctx.state.labUnitExit={rule:{side:'A',sectors:['CENTER'],banners:1},exited:['exitedA']};
  await ctx.element('ancients-refresh').dispatch('click');
  assert.equal(ctx.element('ancients-scenario-conditions').hidden,false);
@@ -704,9 +707,13 @@ test('browser: history limit and victory block commands, but keep the match read
  assert.match(conditions(),/Victoria especial de Norte \(B\): líder leaderA eliminado o fuera del tablero/);
  assert.match(conditions(),/salida de unidades.*unidades salidas: 1; med. obtenidas: 1/);
  assert.match(conditions(),/\+1 carta al alcanzar 2 medallas totales · concedida/);
- assert.match(conditions(),/\+2 cartas al alcanzar 3 turnos propios terminados · pendiente/);
+ assert.match(conditions(),/\+2 cartas al alcanzar 3 turnos propios terminados · pendiente \(1\/3\)/);
+ assert.match(conditions(),/Banda Sagrada · unitB \(11,2\)/);
+ assert.match(conditions(),/reservas · a partir del segundo turno propio/);
+ ctx.state.labReserveStatus.entered=true;
  ctx.state.labObjectives[1].opponentOccupied=2;
  await ctx.element('ancients-refresh').dispatch('click');
+ assert.match(conditions(),/reservas · desplegadas/);
  assert.match(conditions(),/Norte \(B\).*no activo.*unidades propias: 2; rivales: 2/);
  ctx.state.labObjectives[1].opponentOccupied=1;
  ctx.state.labDice={banners:{A:3,B:1},victory:{winner:'A',targets:{A:3,B:3}},

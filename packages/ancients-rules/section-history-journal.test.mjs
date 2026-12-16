@@ -2360,6 +2360,7 @@ test('scenario special rules: Sacred Band, immediate casualty reward, progressiv
   else {assert.equal(s.hands.A.length,before);assert.equal(event.scenarioHandGrowth,undefined);}
   if(s.diceLab.last?.battleBackPending)run('DECLINE_SECTION_BATTLE_BACK_LAB',{},'B');
   if(s.diceLab.last?.momentum?.pending)run('CHOOSE_SECTION_MOMENTUM_LAB',{path:[]});
+  for(const side of ['A','B'])assert.deepEqual(project(s,side).scenarioHandGrowth.map(r=>r.progress),[kill?1:0,0,0]);
   const first=run('END_EXPERIMENTAL_TURN');assert.deepEqual(first.scenarioHandGrowth,[{id:'turn1',side:'A',cards:1}]);assert.equal(s.hands.A.length,kill?7:5);
   for(const side of ['B','A']){
    const card=s.hands[side].find(c=>/^ORDER_[234]_/.test(c.definitionId));assert.ok(card);
@@ -2458,6 +2459,8 @@ test('scenario exit and ambush: authenticated orders, movement budget, victory a
   assert.equal(project(get(),'B').scenarioReserveOptions,undefined);
   run('ASSIGN_SECTION_ORDERS',{unitIds:[],leaderIds:[]});run('END_EXPERIMENTAL_TURN');pass();
   run('PLAY_SECTION_CARD',{cardInstanceId:get().hands.B.find(c=>c.definitionId==='LEADERSHIP_ANY_SECTION').instanceId});
+  assert.deepEqual(project(get(),'A').scenarioReserveStatus,{side:'B',entered:false,firstTurnComplete:true});
+  assert.equal(project(get(),'A').scenarioReserveOptions,undefined);
   const options=project(get(),'B').scenarioReserveOptions;assert.ok(options);
   const option=options.options.find(o=>o.section==='CENTER'),placements=options.units.map((u,i)=>({unitId:u.id,col:option.cells[i].col}));
   const fields={section:'CENTER',placements,leaderUnitId:'reserve_c'};
@@ -2465,6 +2468,7 @@ test('scenario exit and ambush: authenticated orders, movement budget, victory a
   run('DEPLOY_SCENARIO_RESERVE',fields);
   assert.equal(get().board.units.length,6);assert.equal(get().combatLab.movement.reserve_c.steps,1);
   assert.equal(get().scenarioRules.reserve.enteredTurn,1);
+  for(const side of ['A','B'])assert.equal(project(get(),side).scenarioReserveStatus.entered,true);
   const col=placements[0].col;
   if(standard){
    assert.equal(col,4);

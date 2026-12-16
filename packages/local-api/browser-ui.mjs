@@ -281,9 +281,20 @@ function ancientsScenarioConditions(state){
     const r=exit.rule,n=exit.exited.length;
     lines.push(name(r.side)+' · salida de unidades por el borde enemigo (sectores '+r.sectors.map(s=>sectors[s]??s).join(', ')+') · '+r.banners+' med. por unidad · unidades salidas: '+n+'; med. obtenidas: '+n*r.banners+'.');
   }
+  for(const unit of state.board??[]){
+    if(unit.sacredBand)lines.push(name(unit.side)+' · Banda Sagrada · '+unit.id+' ('+(unit.col+1)+','+(unit.row+1)+').');
+  }
+  const reserve=state.scenarioReserveStatus;
+  if(reserve){
+    const status=reserve.entered?'desplegadas':finished?'sin desplegar':
+      !reserve.firstTurnComplete?'a partir del segundo turno propio':
+      state.scenarioReserveOptions?'puedes desplegarlas ahora':'requieren una carta de liderazgo y espacio de entrada';
+    lines.push(name(reserve.side)+' · reservas · '+status+'.');
+  }
   const triggers={OWN_TURN_END:'turnos propios terminados',CASUALTY_BANNERS:'medallas por bajas',VICTORY_BANNERS:'medallas totales'};
   for(const r of state.scenarioHandGrowth??[]){
-    lines.push(name(r.side)+' · recompensa de mano: +'+r.cards+(r.cards===1?' carta':' cartas')+' al alcanzar '+r.threshold+' '+(triggers[r.trigger]??'del umbral')+' · '+(r.granted?'concedida':finished?'no concedida':'pendiente')+'.');
+    lines.push(name(r.side)+' · recompensa de mano: +'+r.cards+(r.cards===1?' carta':' cartas')+' al alcanzar '+r.threshold+' '+(triggers[r.trigger]??'del umbral')+' · '+(r.granted?'concedida':finished?'no concedida':'pendiente')+
+      (!finished&&!r.granted&&Number.isInteger(r.progress)?' ('+r.progress+'/'+r.threshold+')':'')+'.');
   }
   return lines;
 }

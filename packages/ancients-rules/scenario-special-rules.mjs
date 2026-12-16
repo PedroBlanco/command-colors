@@ -48,6 +48,23 @@ export function validScenarioRules(rules,state){
   return rules.granted.every(id=>ids.has(id));
 }
 
+function handGrowthProgress(state,rule,victoryBanners){
+  return rule.trigger==='OWN_TURN_END'?state.scenarioRules.turns[rule.side]:
+      rule.trigger==='VICTORY_BANNERS'?victoryBanners?.[rule.side]:state.diceLab.casualties.filter(c=>c.awardedTo===rule.side).length;
+}
+
+export function projectScenarioRewards(state,victoryBanners){
+  const rules=state.scenarioRules;
+  if(!rules)return {};
+  const reserve=rules.reserve;
+  return {
+    scenarioHandGrowth:rules.handGrowth.map(rule=>({...rule,granted:rules.granted.includes(rule.id),
+      progress:handGrowthProgress(state,rule,victoryBanners)})),
+    ...(reserve?{scenarioReserveStatus:{side:reserve.rule.side,
+      entered:reserve.enteredTurn!==null,firstTurnComplete:rules.turns[reserve.rule.side]>0}}:{})
+  };
+}
+
 // Called only after committed board changes and ordinary end-turn draw.
 // A threshold is permanent, and extra draws are private like normal draws.
 export function applyScenarioHandGrowth(state,endedSide,draw,victoryBanners){
@@ -57,8 +74,7 @@ export function applyScenarioHandGrowth(state,endedSide,draw,victoryBanners){
   const awards=[];
   for(const rule of rules.handGrowth){
     if(rules.granted.includes(rule.id))continue;
-    const value=rule.trigger==='OWN_TURN_END'?rules.turns[rule.side]:
-      rule.trigger==='VICTORY_BANNERS'?victoryBanners?.[rule.side]:state.diceLab.casualties.filter(c=>c.awardedTo===rule.side).length;
+    const value=handGrowthProgress(state,rule,victoryBanners);
     if(!Number.isSafeInteger(value)||value<rule.threshold)continue;
     let cards=0;
     for(let i=0;i<rule.cards;i++){if(!draw(rule.side))throw Error('SCENARIO_HAND_GROWTH_DECK_EXHAUSTED');cards++;}
