@@ -864,3 +864,11 @@ Regresión nativa del árbol `244d491fadfbc7cb930a51849c8869018bd5ed92` (commit 
 Al inicializar la partida, el servidor cierra el canal genérico. El invitado en sala preparada vuelve a consultar su vista autorizada al perder ese canal, al volver a la pestaña y cada 12 segundos mientras esté visible. Al detectar la partida activa, el cliente cambia al canal privado. Se mantienen los controles de sesión y pertenencia y se descartan avisos de la suscripción anterior.
 
 La nueva prueba reprodujo el bloqueo en V70. V71 superó las 75 suites con 1.151 pruebas correctas en Node 24 sobre Linux. Se comprobó además la transición con dos sesiones HTTP, cierre SSE real, SQLite y DOM simulado. Falta la validación visual en navegadores de escritorio y móvil.
+
+## V72 — Rectificación por acuerdo al cerrar el movimiento
+
+En las partidas nuevas con rectificación de movimientos habilitada se puede solicitar deshacer el último movimiento ordinario inmediatamente después de cerrar la fase. Solo se conserva la opción si el movimiento era reversible y el cierre no tuvo efectos adicionales. Cualquier acción posterior aceptada consume la opción. Las partidas antiguas conservan el comportamiento registrado en su estado inicial.
+
+Durante la solicitud, el rival puede aceptar o rechazar y el solicitante puede retirarla. La partida espera hasta que se tome una decisión. Aceptar restaura la situación previa al movimiento y reabre la fase. Rechazar o retirar conserva el movimiento y el cierre. El historial público registra las decisiones y la revisión afectada. La copia previa se mantiene privada. No permite repetir azar, recuperar cartas reveladas ni deshacer combates.
+
+Regresión de 75 suites en Linux con Node 24.24.0, 1.152 pruebas superadas y ninguna omitida. Comprobados el acuerdo tras reabrir SQLite, los reintentos, las revisiones desactualizadas, la reproducción del historial y los controles en interfaz simulada. Quedan fuera de esta entrega la rectificación general de otros tipos de acción y la aceptación visual con dos navegadores.

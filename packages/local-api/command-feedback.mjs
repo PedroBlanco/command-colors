@@ -4,6 +4,8 @@
  * In particular, unknown 403/404 errors do not confirm an opponent's secrets.
  */
 const explanations=Object.freeze({
+  MOVE_REVIEW_UNAVAILABLE:'Ya no puedes realizar esa rectificación. Actualiza la partida.',
+  MOVE_REVIEW_PENDING:'Resuelve la solicitud de rectificación antes de continuar.',
   INVALID_SCENARIO_RESERVE:'Los tres refuerzos deben entrar en hexágonos libres distintos del sector elegido, después del primer turno de su ejército.',
   INVALID_RESERVE_CONTINUATION:'La ruta de los refuerzos excede el movimiento restante o está bloqueada.',
   INVALID_MOUNTED_PATH:'La trayectoria de la unidad montada no es válida.',

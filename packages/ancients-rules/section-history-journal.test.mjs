@@ -2661,6 +2661,21 @@ test('V41 rectifies last ordinary movement, including carried leader, without re
    assert.equal(apply(s,cmd('REVISE_SECTION_MOVEMENT_LAB',s.revision)).code,'SECTION_MOVEMENT_REVISION_NOT_AVAILABLE');
    run(move,moveFields);run('FINISH_SECTION_MOVEMENT_LAB');
    assert.equal(project(s,'A').canReviseSectionMovement,false);
+   const target=s.revision-1;
+   assert.equal(project(s,'B').moveReview,undefined);
+   run('REQUEST_MOVE_CORRECTION');
+   assert.deepEqual(project(s,'B').moveReview,{revision:target,pending:true,requester:'A'});
+   assert.equal(apply(s,cmd('END_EXPERIMENTAL_TURN',s.revision)).code,'MOVE_REVIEW_PENDING');
+   assert.equal(apply(s,cmd('ANSWER_MOVE_CORRECTION',s.revision,{accept:true})).accepted,false);
+   assert.equal(apply(s,cmd('WITHDRAW_MOVE_CORRECTION',s.revision,{actor:'B'})).accepted,false);
+   for(const action of ['WITHDRAW_MOVE_CORRECTION','ANSWER_MOVE_CORRECTION']){
+     const result=apply(s,cmd(action,s.revision,action.startsWith('ANSWER')?{actor:'B',accept:false}:{}));
+     assert.equal(result.nextState.closedMoveReview,null);
+     assert.deepEqual(result.nextState.board,s.board);
+     assert.equal(result.nextState.combatLab.movementClosed,true);
+   }
+   assert.equal(run('ANSWER_MOVE_CORRECTION',{accept:true},'B').revisedRevision,target);
+   for(const k of ['board','combatLab','leaderLab','footLab','hands','drawPile','diceLab'])assert.deepEqual(s[k],before[k]);
   }
   assert.deepEqual(replay(initial,log),s);
  }

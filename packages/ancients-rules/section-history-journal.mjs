@@ -221,7 +221,11 @@ export function initializeSectionHistoryLab({cardInstances,handSizes,board,secto
   }else if(enableLeaderLab||enableCombatLab||!Array.isArray(movementTerrain)||movementTerrain.length>0){
     fail('FOOT_TERRAIN_REQUIRES_FOOT_LAB');
   }
-  if(state.diceLab?.version>=41)state.movementCorrection=null;
+  if(state.diceLab?.version>=41){
+    state.movementCorrection=null;
+    // Presence in the initial snapshot opts new journals into bilateral review.
+    state.closedMoveReview=null;
+  }
   if(state.diceLab?.version>=42)state.diceModeAgreement={mode:'DIGITAL',proposal:null};
   if(state.diceLab?.version>=43)state.cardDicePhysical=null;
   if(scenarioObjectives!==undefined){
@@ -688,6 +692,41 @@ function assertMovementCorrection(s){
   assertSectionHistoryLab({...s,...token.previous,revision:s.revision-1,movementCorrection:null});
 }
 
+// A close may carry the last safe movement across exactly one phase boundary.
+// Old initial snapshots lack this field and must replay byte for byte.
+const REVIEW_MOVE_TYPES=new Set(['REQUEST_MOVE_CORRECTION','ANSWER_MOVE_CORRECTION','WITHDRAW_MOVE_CORRECTION']);
+function assertClosedMoveReview(state){
+  const review=state.closedMoveReview;
+  if(review===undefined||review===null)return;
+  if(!isRecord(review)||Object.keys(review).length!==2||typeof review.pending!=='boolean'||
+    !state.combatLab?.movementClosed||state.movementCorrection!==null||!isRecord(review.token)||
+    review.token.revision!==state.revision-(review.pending?2:1)||review.token.side!==state.turn)
+    fail('INVALID_CLOSED_MOVE_REVIEW');
+  assertMovementCorrection({...state,closedMoveReview:null,revision:review.token.revision,
+    combatLab:{...state.combatLab,movementClosed:false},movementCorrection:review.token});
+}
+function reviewClosedMove(state,command){
+  const review=state.closedMoveReview,side=command.actor,own=side===state.turn;
+  if(!review)return reject('MOVE_REVIEW_UNAVAILABLE');
+  const next=copy(state);
+  let kind;
+  if(command.type==='REQUEST_MOVE_CORRECTION'&&own&&!review.pending){
+    next.closedMoveReview.pending=true;
+    kind='MOVE_CORRECTION_REQUESTED';
+  }else if(command.type==='WITHDRAW_MOVE_CORRECTION'&&own&&review.pending){
+    next.closedMoveReview=null;
+    kind='MOVE_CORRECTION_WITHDRAWN';
+  }else if(command.type==='ANSWER_MOVE_CORRECTION'&&!own&&review.pending&&typeof command.accept==='boolean'){
+    next.closedMoveReview=null;
+    if(command.accept)for(const k of MOVEMENT_CORRECTION_KEYS)next[k]=copy(review.token.previous[k]);
+    kind=command.accept?'MOVE_CORRECTION_ACCEPTED':'MOVE_CORRECTION_REJECTED';
+  }else return reject('MOVE_REVIEW_UNAVAILABLE');
+  next.revision++;
+  assertSectionHistoryLab(next);
+  return {accepted:true,nextState:next,publicEvent:Object.freeze({
+    sequence:next.revision,kind,side,revisedRevision:review.token.revision})};
+}
+
 // V42: explicit agreement for battle rolls and staged leader checks only.
 // Automatic card, marsh, escape and rampage dice remain server-generated.
 const DICE_MODES=['DIGITAL','PHYSICAL'];
@@ -868,6 +907,7 @@ export function assertSectionHistoryLab(s){
   if(Object.hasOwn(s,'scenarioRules')&&!validScenarioRules(s.scenarioRules,s))fail('INVALID_SCENARIO_RULES');
   if(Object.hasOwn(s,'diceLab'))assertSectionDiceLab(s);
   assertMovementCorrection(s);
+  assertClosedMoveReview(s);
   assertDiceModeAgreement(s);
   assertCardDicePhysical(s);
   assertMarshMovePhysical(s);
@@ -997,6 +1037,8 @@ function reduceSectionHistoryLabCore(state,command,physicalDraw,previewOnly){
   if(command.expectedRevision!==state.revision)return reject('STALE_REVISION');
   if(sectionVictory(state)?.winner)return reject('MATCH_FINISHED');
   if(state.revision>=sectionHistoryCommandLimit(state))return reject('SECTION_HISTORY_LIMIT_REACHED');
+  if(REVIEW_MOVE_TYPES.has(command.type))return reviewClosedMove(state,command);
+  if(state.closedMoveReview?.pending)return reject('MOVE_REVIEW_PENDING');
   // Defensive review and mandatory leader evasion belong to the opponent.
   // All other commands require the acting side.
   const actingSide=SECTION_DICE_COMMANDS.includes(command.type)?sectionCombatSide(state):state.turn;
@@ -1028,6 +1070,7 @@ function reduceSectionHistoryLabCore(state,command,physicalDraw,previewOnly){
     return reject('BONUS_CLOSE_DECISION_PENDING');
   const next=copy(state),side=command.actor;
   if(next.diceLab?.version>=41)next.movementCorrection=null;
+  if(next.closedMoveReview)next.closedMoveReview=null;
   let publicEvent;
   if(escapeCommand){
     const result=applySectionEscapePhysical(state,next,command);
@@ -1582,6 +1625,13 @@ function reduceSectionHistoryLabCore(state,command,physicalDraw,previewOnly){
     publicEvent={...publicEvent,firstStrikeOriginalResumed:reaction.suppress};
   }else if(reaction?.suppress&&!next.combatLab.plan)reaction.suppress=false;
   if(next.diceLab?.version>=41)next.movementCorrection=movementCorrectionFor(state,next,publicEvent);
+  if(publicEvent.kind==='SECTION_MOVEMENT_CLOSED_LAB'&&state.closedMoveReview===null&&
+     canReviseSectionMovement(state,side)){
+    const reopened={...next,revision:state.revision,movementCorrection:state.movementCorrection,
+      combatLab:{...next.combatLab,movementClosed:false}};
+    if(JSON.stringify(reopened)===JSON.stringify(state))
+      next.closedMoveReview={pending:false,token:copy(state.movementCorrection)};
+  }
   assertSectionHistoryLab(next);
   return {accepted:true,nextState:next,
     publicEvent:Object.freeze({sequence:next.revision,...publicEvent}),
@@ -1638,7 +1688,7 @@ function sectionPhaseActions(state,side){
   const active=state.turn===side&&state.phase==='LAB_RESOLUTION_PENDING'&&!sectionVictory(state)?.winner&&state.revision<sectionHistoryCommandLimit(state);
   const pending=!!(state.cardDicePhysical||d?.marshMovePhysical||d?.marshPending||d?.escapePhysical||d?.rampagePhysical||d?.leaderPhysical||
     d?.firstStrike?.window||d?.last?.battleBackPending||d?.last?.momentum?.pending||d?.last?.momentum?.bonusPending);
-  const available=active&&!pending&&!c?.plan&&!d?.pending;
+  const available=active&&!pending&&!state.closedMoveReview?.pending&&!c?.plan&&!d?.pending;
   return {canEndTurn:available&&!pendingWarriorCharges(state).length,
     canFinishMovement:available&&!!c&&(!c.movementClosed||d?.moveFireMove==='FIRST')};
 }
@@ -1659,6 +1709,9 @@ export function projectSectionHistoryLab(state,side){
   return Object.freeze({revision:state.revision,you:side,turn:state.turn,
     phase:state.phase, yourHand:copy(state.hands[side]),
     phaseActions:sectionPhaseActions(state,side),
+    ...(state.closedMoveReview&&(state.closedMoveReview.pending||side===state.turn)?{
+      moveReview:{revision:state.closedMoveReview.token.revision,pending:state.closedMoveReview.pending,
+        requester:state.turn}}:{}),
     combatActions:sectionCombatActions(state,side),
     ...(state.scenario?{scenario:copy(state.scenario)}:{}),
     ...(state.victoryObjectives?{victoryObjectives:projectScenarioObjectives(state)}:{}),
@@ -1694,7 +1747,7 @@ export function projectSectionHistoryLab(state,side){
         combatLab:{movementClosed:state.combatLab.movementClosed,
           plan:copy(state.combatLab.plan),
           ...(state.diceLab?.version>=18?{pendingWarriorCharges:pendingWarriorCharges(state)}:{}),
-          candidates:state.revision<sectionHistoryCommandLimit(state)&&!sectionVictory(state)?.winner&&state.turn===side&&state.combatLab.movementClosed&&!state.combatLab.plan&&!state.diceLab?.marshPending&&!state.diceLab?.marshMovePhysical&&!state.diceLab?.last?.battleBackPending&&!state.diceLab?.last?.momentum?.pending
+          candidates:!state.closedMoveReview?.pending&&state.revision<sectionHistoryCommandLimit(state)&&!sectionVictory(state)?.winner&&state.turn===side&&state.combatLab.movementClosed&&!state.combatLab.plan&&!state.diceLab?.marshPending&&!state.diceLab?.marshMovePhysical&&!state.diceLab?.last?.battleBackPending&&!state.diceLab?.last?.momentum?.pending
             ?state.diceLab?.last?.momentum?.bonusPending?bonusCloseCandidates(state):state.orderSnapshot.pieces.filter(p=>p.kind==='UNIT'&&p.side===side)
               .flatMap(p=>combatTargets(state).filter(u=>u.side!==side).flatMap(u=>{
                 const ranged=screenRangedPlan(state,p.id,u.id);

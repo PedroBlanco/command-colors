@@ -77,6 +77,7 @@ async function withBrowser(run,{owner='alice'}={}) {
           ...(state.labHistoryLimit?{historyLimitReached:true}:{}),
           ...(state.labDice?{diceLab:state.labDice}:{}),
           ...(state.labPublicHistory?{publicHistory:state.labPublicHistory}:{}),
+          ...(state.moveReview?{moveReview:state.moveReview}:{}),
           ...(state.labPhaseActions?{phaseActions:state.labPhaseActions}:{}),
           ...(state.labCombatActions?{combatActions:state.labCombatActions}:{}),
           ...(state.labScenario?{scenario:state.labScenario}:{}),
@@ -837,3 +838,31 @@ test('guest switches from READY to private play without manual refresh',async()=
    assert.equal(ctx.timerCount(),0);
  },{owner:'bob'});
 });
+
+test('bilateral movement correction shows only the current player’s decisions',()=>withBrowser(async ctx=>{
+ const el=ctx.element;
+ await el('login-form').dispatch('submit');
+ Object.assign(ctx.state,{lobby:'READY',lab:true,labCombatClosed:true,labPhase:'LAB_RESOLUTION_PENDING',
+   labRevision:4,moveReview:{revision:3,pending:false,requester:'A'}});
+ el('match-id').value=MATCH;
+ await el('refresh').dispatch('click');
+ assert.equal(el('request-move-review').hidden,false);
+ assert.equal(el('accept-move-review').hidden,true);
+ await el('request-move-review').dispatch('click');
+ const last=()=>JSON.parse(ctx.requests.filter(r=>r.path.endsWith('/commands')).at(-1).body);
+ assert.equal(last().type,'REQUEST_MOVE_CORRECTION');
+ ctx.state.moveReview.pending=true;
+ await el('refresh').dispatch('click');
+ assert.equal(el('withdraw-move-review').hidden,false);
+ assert.equal(el('accept-move-review').hidden,true);
+ ctx.state.moveReview.requester='B';ctx.state.labTurn='B';
+ await el('refresh').dispatch('click');
+ assert.equal(el('withdraw-move-review').hidden,true);
+ assert.equal(el('accept-move-review').hidden,false);
+ assert.equal(el('reject-move-review').hidden,false);
+ await el('accept-move-review').dispatch('click');
+ assert.equal(last().type,'ANSWER_MOVE_CORRECTION');
+ assert.equal(last().accept,true);
+ await el('logout').dispatch('click');
+ assert.equal(el('move-review').hidden,true);
+}));

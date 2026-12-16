@@ -21,6 +21,10 @@ const deckFeedbackSlots=Object.freeze({
   'deck-draw':'deck-combat-feedback',
   'ancients-finish-movement':'ancients-combat-feedback',
   'ancients-revise-orders':'ancients-combat-feedback',
+  'request-move-review':'move-review-feedback',
+  'accept-move-review':'move-review-feedback',
+  'reject-move-review':'move-review-feedback',
+  'withdraw-move-review':'move-review-feedback',
   'ancients-revise-movement':'ancients-combat-feedback',
   'ancients-card-dice-declare':'ancients-card-dice-feedback',
   'ancients-card-dice-accept':'ancients-card-dice-feedback',
@@ -199,6 +203,7 @@ function ancientsNextAction(state){
   const step=(side,label)=>({side,label});
   if(d?.victory?.winner)return step(null,'Partida terminada.');
   if(state.historyLimitReached)return step(null,'Límite del diario alcanzado.');
+  if(state.moveReview?.pending)return step(other(state.moveReview.requester),'Aceptar o rechazar la rectificación.');
   const cardDice=state.cardDicePhysical;
   if(cardDice)return step(cardDice.review==='AWAITING_OPPONENT'?other(turn):turn,cardDice.review==='AWAITING_OPPONENT'?'Revisar los dados físicos de la carta.':cardDice.review==='DISPUTED'?'Repetir la tirada rechazada de la carta.':'Declarar los dados físicos de la carta.');
   if(d?.marshMovePhysical){const p=d.marshMovePhysical;return step(p.review==='AWAITING_OPPONENT'?other(p.roller):p.roller,p.review==='AWAITING_OPPONENT'?'Revisar los dados físicos de marisma.':p.review==='DISPUTED'?'Repetir la tirada de marisma rechazada.':'Declarar los dados físicos de marisma.');}
@@ -559,7 +564,7 @@ function renderAncientsPhaseControls(state,{mayRoll=false,canMove=false,hasLeade
   el('ancients-revise-movement').disabled=!reviseMovement;
   show('ancients-revise-movement',reviseMovement);
   show('ancients-finish-movement',resolution&&!el('ancients-finish-movement').disabled);
-  show('ancients-end',resolution);
+  show('ancients-end',resolution&&!state.moveReview?.pending);
   show('ancients-attack-controls',active&&hasAttacks);
   show('ancients-combat-board-hint',active&&hasAttacks);
   show('ancients-roll-controls',active&&mayRoll);
@@ -655,10 +660,21 @@ function renderAncientsHistory(state){
     list.appendChild(item);
   }
 }
+function renderMoveReview(state){
+  const review=state?.moveReview,own=review?.requester===state?.you;
+  el('move-review').hidden=!review;
+  el('request-move-review').hidden=!review||!own||review.pending;
+  el('withdraw-move-review').hidden=!review?.pending||!own;
+  el('accept-move-review').hidden=el('reject-move-review').hidden=!review?.pending||own;
+  el('move-review-description').textContent=!review?'':
+    (review.pending?(own?'Has pedido rectificar':'Tu rival pide rectificar'):'Puedes solicitar rectificar')+
+    ' el movimiento #'+review.revision+'. Si se acepta, se deshace ese movimiento y se reabre la fase.';
+}
 function renderAncients() {
   const lab=cached?.status==='LAB_ONLY';
   const ready=lobbyStatus==='READY'&&Boolean(cached?.matchId);
   syncAncientsWatch();
+  renderMoveReview(lab?cached:null);
   el('ancients-details').hidden=!ready;
   el('ancients-start').disabled=!ready||lab||cached?.you!=='A'||
     cached?.revision!==0||Boolean(cached?.phase);
@@ -691,7 +707,7 @@ function renderAncients() {
     return;
   }
   const victory=cached.diceLab?.victory,finished=!!victory?.winner;
-  const stopped=finished||cached.historyLimitReached===true;
+  const stopped=finished||cached.historyLimitReached===true||!!cached.moveReview?.pending;
   const isTurn=!stopped&&cached.turn===cached.you;
   const combat=cached.combatLab;
   const mfm=cached.diceLab?.moveFireMove,secondMove=mfm==='SECOND';
@@ -1758,6 +1774,10 @@ action('ancients-move',()=>{
     ?'MOVE_SECTION_MOUNTED_PATH_V1':'MOVE_SECTION_FOOT_PATH_V2';
   return sendAncients(type,{unitId:ancientsDraft.unitId,path});
 });
+action('request-move-review',()=>sendAncients('REQUEST_MOVE_CORRECTION'));
+action('withdraw-move-review',()=>sendAncients('WITHDRAW_MOVE_CORRECTION'));
+action('accept-move-review',()=>sendAncients('ANSWER_MOVE_CORRECTION',{accept:true}));
+action('reject-move-review',()=>sendAncients('ANSWER_MOVE_CORRECTION',{accept:false}));
 action('ancients-revise-orders',()=>sendAncients('REVISE_SECTION_ORDERS_LAB'));
 action('ancients-revise-movement',()=>sendAncients('REVISE_SECTION_MOVEMENT_LAB'));
 function sendSharedPhysicalDice(action,fields){

@@ -6,6 +6,8 @@
  */
 export const SECTION_PUBLIC_HISTORY_LIMIT=60;
 const labels=Object.freeze({
+ MOVE_CORRECTION_REQUESTED:'Rectificación solicitada',MOVE_CORRECTION_WITHDRAWN:'Solicitud retirada',
+ MOVE_CORRECTION_ACCEPTED:'Rectificación aceptada y movimiento reabierto',MOVE_CORRECTION_REJECTED:'Rectificación rechazada',
  SECTION_CARD_PLAYED_LAB:'Carta jugada',SECTION_ORDERS_STAGED_LAB:'Órdenes confirmadas',
  SECTION_ORDERS_REOPENED_LAB:'Órdenes reabiertas',SECTION_MOVEMENT_REOPENED_LAB:'Movimiento rectificado',
  SECTION_FOOT_PATH_APPLIED_LAB:'Movimiento de infantería',SECTION_MOUNTED_PATH_APPLIED_LAB:'Movimiento montado',
@@ -105,6 +107,7 @@ function describe(event,corrected=false){
  const lastMarsh=Array.isArray(event.marshChecks)?event.marshChecks.at(-1):null;
  const stoppedByMarsh=lastMarsh&&(lastMarsh.unitEliminated||lastMarsh.leaderEliminated&&(!lastMarsh.unitId||side(event.victory?.winner)));
  if(event.to)add(stoppedByMarsh?'Último hexágono alcanzado':'Destino registrado',cell(stoppedByMarsh?lastMarsh.cell:event.to));
+ if(kind.startsWith('MOVE_CORRECTION_'))addLoss('Movimiento',event.revisedRevision);
  if(kind==='SECTION_MOVEMENT_REOPENED_LAB')addLoss('Rectifica la acción',event.revisedRevision);
  if(corrected)details.push('Movimiento rectificado posteriormente; ya no está vigente');
  if(event.plannedPath)add('Ruta solicitada',route(event.plannedPath));
@@ -201,7 +204,7 @@ export function projectPublicSectionHistory(rows){
     !Number.isSafeInteger(row.sequence)||row.sequence<1||typeof event.kind!=='string')throw new Error('INVALID_SECTION_PUBLIC_HISTORY');
   return event;
  });
- const corrected=new Set(events.filter(e=>e.kind==='SECTION_MOVEMENT_REOPENED_LAB').map(e=>e.revisedRevision));
+ const corrected=new Set(events.filter(e=>e.kind==='SECTION_MOVEMENT_REOPENED_LAB'||e.kind==='MOVE_CORRECTION_ACCEPTED').map(e=>e.revisedRevision));
  const items=events.map(event=>describe(event,corrected.has(event.sequence)&&['SECTION_FOOT_PATH_APPLIED_LAB','SECTION_MOUNTED_PATH_APPLIED_LAB','SECTION_LEADER_PATH_APPLIED_LAB'].includes(event.kind)));
  return {total:rows.length,firstSequence:items[0]?.sequence??null,items};
 }

@@ -454,7 +454,7 @@ test('Ancients HTTP: opt-in cannot be enabled without explicit loopback browser'
  assert.equal(app.getStore(matchId).viewExperimentalSectionHistory({sessionToken:tokens.alice}).status,409);
 }));
 
-test('Ancients HTTP: own hand, ordered movement and SQLite replay through explicit opt-in',()=>fixture(async({app,matchId,start})=>{
+test('Ancients HTTP: own hand, ordered movement and SQLite replay through explicit opt-in',()=>fixture(async({app,matchId,start,reopen})=>{
  // This particular movement walkthrough needs ordinary section cards for
  // both players. Keep the production shuffle unchanged; fix only the fixture.
  const realCatalog=createAncientsScenarioCatalog();
@@ -462,9 +462,10 @@ test('Ancients HTTP: own hand, ordered movement and SQLite replay through explic
   const config=realCatalog.setup(id);
   if(!config)return null;
   config.cardInstances.sort((a,b)=>Number(/^ORDER_[234]_/.test(a.definitionId))-Number(/^ORDER_[234]_/.test(b.definitionId)));
-  return {...config,randomIndex:n=>n-1};
+  const flags=Object.entries(realCatalog.setup('open-field-v1')).filter(([k])=>k.startsWith('enable'));
+  return {...config,...Object.fromEntries(flags),randomIndex:n=>n-1};
  }};
- const {origin}=await start({browser:true,ancientsBrowserLab:true,ancientsScenarioCatalog:deterministicCatalog});
+ let {origin}=await start({browser:true,ancientsBrowserLab:true,ancientsScenarioCatalog:deterministicCatalog});
  const login=async(handle)=>{
   const res=await fetch(origin+'/api/session',{
    method:'POST',headers:{origin,'x-ccw-request':'1','content-type':'application/json'},
@@ -602,6 +603,26 @@ test('Ancients HTTP: own hand, ordered movement and SQLite replay through explic
  assert.equal(finalA.board.find(x=>x.id===bUnit).col,bPath[0].col);
  assert.deepEqual(finalA.orderedUnitIds,[]);
  assert.equal(JSON.stringify(finalA).includes(bCard.instanceId),false);
+ assert.equal((await bCommand('FINISH_SECTION_MOVEMENT_LAB',7,'close_b_01')).status,200);
+ assert.equal((await bCommand('REQUEST_MOVE_CORRECTION',8,'request_b_01')).status,200);
+ assert.equal((await bCommand('ANSWER_MOVE_CORRECTION',9,'self_b_01',{accept:true})).status,409);
+ assert.equal((await bCommand('END_EXPERIMENTAL_TURN',9,'blocked_b_01')).status,409);
+ await reopen();
+ ({origin}=await start({browser:true,ancientsBrowserLab:true,ancientsScenarioCatalog:deterministicCatalog}));
+ const pending=(await request(cookies.alice)).body.state;
+ assert.deepEqual(pending.moveReview,{revision:7,requester:'B',pending:true});
+ assert.equal(JSON.stringify(pending).includes('closedMoveReview'),false);
+ assert.equal((await action('ANSWER_MOVE_CORRECTION',8,'old_a_01',{accept:true})).status,409);
+ const accept=()=>action('ANSWER_MOVE_CORRECTION',9,'accept_a_01',{accept:true});
+ assert.equal((await accept()).status,200);
+ assert.equal((await accept()).body.code,'ALREADY_APPLIED');
+ const corrected=(await request(cookies.bob)).body.state;
+ assert.equal(corrected.revision,10);
+ assert.deepEqual(corrected.board,turnB.board);
+ assert.equal(corrected.combatLab.movementClosed,false);
+ assert.equal(corrected.publicHistory.total,10);
+ assert.match(corrected.publicHistory.items.at(-1).title,/aceptada/);
+ assert.equal(JSON.stringify(corrected.publicHistory).includes(card.instanceId),false);
 }));
 
 test('Ancients HTTP SSE: opt-in stream notifies revision only; generic SSE remains denied',()=>fixture(async({app,matchId,start})=>{
