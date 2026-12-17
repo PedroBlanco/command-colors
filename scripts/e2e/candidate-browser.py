@@ -88,7 +88,7 @@ def history(page, revision):
     summary = page.locator('#ancients-history-summary')
     items = page.locator('#ancients-history-items > li')
     latest = summary.inner_text()
-    expect(items.first.locator('strong')).to_have_text(re.compile(r'^#'+str(revision)+r''))
+    expect(items.first.locator('strong')).to_have_text(re.compile('^#'+str(revision)+' · '))
     if ready(page,'history-older'):
         page.locator('#history-older').click()
         expect(summary).not_to_have_text(latest)
@@ -225,6 +225,7 @@ def main(args):
                     for side,page in pages.items():
                         expect(page.locator('#ancients-final-title')).to_contain_text(
                             re.compile('victoria' if side==winner else 'derrota',re.I),timeout=18000)
+                    print('FINISHED',s['revision'],winner,flush=True)
                     assert history(pages['A'],s['revision']) == history(pages['B'],s['revision'])
                     print('COMPLETE',s['revision'],json.dumps(stats),flush=True)
                     return

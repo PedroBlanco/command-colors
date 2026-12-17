@@ -19,3 +19,35 @@ despliegue. El recorrido varía con el barajado; no es una simulación táctica
 ni una prueba del equilibrio. Sin `--opening`, el controlador busca terminar
 la partida y falla si se queda sin una decisión que sepa tomar. Ese modo aún
 no acredita la aceptación completa de #21, ni sustituye un teléfono físico.
+
+## Resultado de la partida larga
+
+V82 alcanzó la victoria de un escenario autorizado en la revisión 373 de
+SQLite; ambos navegadores mostraron victoria o derrota según su bando.
+Se verificaron manos y sincronización durante la partida. Una combinación
+de cuatro órdenes de flancos fue rechazada sin cambiar la revisión; el
+controlador redujo su selección y continuó sin cambiar las reglas. Las
+decisiones de defensa incluyeron respuesta al combate, evasión y retirada.
+
+El primer intento de comprobar la paginación se detuvo por un carácter de
+control en la expresión de la prueba, aunque el navegador mostraba la
+entrada correcta. Esta evidencia acredita el final jugable, no todavía
+la paginación desde ambos navegadores.
+
+## Trazabilidad de aceptación (#21)
+
+| Requisito | Evidencia actual | Pendiente |
+| --- | --- | --- |
+| Dos jugadores e invitación; órdenes y combate autoritativos | `candidate-browser.py`, partida larga V82; rechazo de flancos sin escritura | Confirmar alcance de las combinaciones y escenarios aún no recorridos en navegador |
+| Manos e historial público separados | Manos comprobadas en V82; `section-history-http-isolation.test.mjs` verifica aislamiento, sesiones y avisos SSE de revisión | Paginación comprobada en ambos navegadores en V83; faltan otras combinaciones de navegador |
+| Copia, restauración y recuperación | `defensive-browser.py` y la [prueba V80](70-prueba-recuperacion-navegador.md), partida sintética hasta victoria | Ensayo operativo con despliegue privado, sin exponer el laboratorio |
+| Reproducción del diario y rectificación | Reapertura y replay con SQLite en las pruebas; límites de rectificación en [la matriz](04-matriz-reglas.md) | Revisión de alcance y autorización de #20 y #97 |
+| Preparación del piloto | [Guía de operación](75-operacion-piloto-ancients.md) | Lanzador apto para el piloto, identidad, permisos y HTTPS, no probado en VPS |
+
+V83 completó un segundo escenario autorizado (220 revisiones, 15 turnos
+terminados y 24 resoluciones de combate). En ambos perfiles se comprobó
+victoria/derrota, navegación a la página anterior del historial, regreso a
+la más reciente y coincidencia de todas las entradas de esa última página.
+La ejecución de las dos suites de aislamiento HTTP/SSE y SQLite pasó
+85 pruebas, sin fallos ni omisiones. No equivale a certificar un acceso por
+Internet ni a cerrar las demás comprobaciones de #21.
