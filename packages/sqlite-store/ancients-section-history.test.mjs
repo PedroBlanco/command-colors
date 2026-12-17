@@ -8,6 +8,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openSqliteComposition} from './sqlite.mjs';
+import {createAncientsLoopbackSetup} from '../ancients-rules/loopback-demo-setup.mjs';
 
 const PASSWORD='test-only-DO-NOT-USE-in-production-00000';
 function setup(){
@@ -1588,3 +1589,83 @@ test('CCWB: private V2 draft can be replay-checked and committed only as LAB boa
   assert.equal(reopened.viewForSession({sessionToken:tokens.A}).code,'SECTION_LAB_INTERNAL_ONLY');
   assert.equal(reopened.publicEventsForSession({sessionToken:tokens.A}).code,'SECTION_LAB_INTERNAL_ONLY');
  }));
+
+// These scenarios share the normal, authenticated SQLite journal. The actor
+// and projected hand are supplied by the session, not by the command.
+function defensiveJournal(currentStore,tokens,key){
+ let revision=0;
+ const send=(side,type,fields,idempotencyKey)=>currentStore().dispatchExperimentalSectionHistory({
+  sessionToken:tokens[side],type,expectedRevision:revision,idempotencyKey,...fields});
+ return {
+  view:side=>currentStore().viewExperimentalSectionHistory({sessionToken:tokens[side]}).view,
+  run(side,type,fields={}){
+   const result=send(side,type,fields,key+'_'+revision);
+   assert.equal(result.code,'SECTION_LAB_APPLIED',type+': '+result.code);
+   assert.equal(result.view.revision,++revision);
+   return result.view;
+  },
+  reject(side,type,code){
+   assert.equal(send(side,type,{},key+'_rejected_'+revision).code,code);
+  }
+ };
+}
+
+test('Ancients: a pending First Strike survives restart and can decide the match',()=>fixture(async({app,connect,matchId,tokens})=>{
+ const demo=createAncientsLoopbackSetup(),base=setup();
+ const trustedSetup={...demo,...base,victoryTargets:{A:1,B:1},movementTerrain:[],
+  movementUnitTypes:{unitA:'LIGHT_INFANTRY',unitB:'HEAVY_INFANTRY'}};
+ trustedSetup.board.units[1].col=3;
+ trustedSetup.sectorCells=demo.sectorCells;
+ trustedSetup.cardInstances[4]={instanceId:'test_first_strike',definitionId:'FIRST_STRIKE'};
+ let store=app.getStore(matchId);
+ const {view,run,reject}=defensiveJournal(()=>store,tokens,'first_strike');
+ assert.equal(store.initializeExperimentalSectionHistory({sessionToken:tokens.A,trustedSetup}).status,201);
+ run('A','PLAY_SECTION_CARD',{cardInstanceId:view('A').yourHand.find(c=>c.definitionId==='ORDER_2_LEFT').instanceId});
+ run('A','ASSIGN_SECTION_ORDERS',{unitIds:['unitA'],leaderIds:[]});
+ run('A','FINISH_SECTION_MOVEMENT_LAB');
+ run('A','PREPARE_SECTION_CLOSE_LAB',{attackerId:'unitA',targetId:'unitB'});
+ const pending={A:view('A'),B:view('B')};
+ assert.equal(pending.A.diceLab.firstStrikePending,true);
+ assert.equal(pending.A.diceLab.canAcceptFirstStrike,false);
+ assert.equal(pending.B.diceLab.canAcceptFirstStrike,true);
+ assert.equal(JSON.stringify(pending.A).includes('test_first_strike'),false);
+ reject('A','ROLL_SECTION_RANGED_DIGITAL_LAB','FIRST_STRIKE_DECISION_PENDING');
+ app.close();
+ const reopened=connect();store=reopened.getStore(matchId);
+ assert.deepEqual(view('A'),pending.A);assert.deepEqual(view('B'),pending.B);
+ const reversed=run('B','ACCEPT_SECTION_FIRST_STRIKE_LAB');
+ assert.equal(reversed.combatLab.plan.attackerId,'unitB');
+ run('B','DECLARE_SECTION_RANGED_PHYSICAL_LAB',{faces:Array(reversed.combatLab.plan.diceCount).fill('LIGHT')});
+ run('A','REVIEW_SECTION_RANGED_PHYSICAL_LAB',{accept:true});
+ reject('B','FINALIZE_SECTION_RANGED_LAB','MATCH_FINISHED');
+ for(const side of ['A','B']){
+  assert.equal(view(side).diceLab.victory.winner,'B');
+  assert.equal(view(side).diceLab.blocks.unitA,undefined);
+ }
+ const final={A:view('A'),B:view('B')};
+ reopened.close();store=connect().getStore(matchId);
+ assert.deepEqual(view('A'),final.A);assert.deepEqual(view('B'),final.B);
+}));
+
+test('Ancients: Counter Attack preserves the mirrored order after SQLite restart',()=>fixture(async({app,connect,matchId,tokens})=>{
+ const demo=createAncientsLoopbackSetup(),base=setup();
+ const trustedSetup={...demo,...base,sectorCells:demo.sectorCells,movementTerrain:[],
+  movementUnitTypes:{unitA:'LIGHT_INFANTRY',unitB:'HEAVY_INFANTRY'}};
+ trustedSetup.board.units[1].col=2;trustedSetup.board.units[1].row=3;
+ trustedSetup.cardInstances[4]={instanceId:'test_counter_attack',definitionId:'COUNTER_ATTACK'};
+ let store=app.getStore(matchId);
+ const {view,run}=defensiveJournal(()=>store,tokens,'counter_attack');
+ const play=(side,definitionId)=>run(side,'PLAY_SECTION_CARD',{
+  cardInstanceId:view(side).yourHand.find(c=>c.definitionId===definitionId).instanceId});
+ const order=(side,unitId)=>run(side,'ASSIGN_SECTION_ORDERS',{unitIds:[unitId],leaderIds:[]});
+ assert.equal(store.initializeExperimentalSectionHistory({sessionToken:tokens.A,trustedSetup}).status,201);
+ play('A','ORDER_2_LEFT');order('A','unitA');run('A','END_EXPERIMENTAL_TURN');
+ const copied=play('B','COUNTER_ATTACK');
+ assert.equal(copied.effectiveCardInPlay,'ORDER_2_RIGHT');
+ assert.deepEqual(copied.selectionCard.unitIds,['unitB']);
+ assert.equal(view('A').effectiveCardInPlay,'ORDER_2_RIGHT');
+ app.close();store=connect().getStore(matchId);
+ assert.deepEqual(view('B'),copied);
+ order('B','unitB');run('B','END_EXPERIMENTAL_TURN');
+ assert.equal(view('A').turn,'A');
+}));

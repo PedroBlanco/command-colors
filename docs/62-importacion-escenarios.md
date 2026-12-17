@@ -298,3 +298,9 @@ El jugador activo dispone de un selector por dado y puede pulsar «Proponer repa
 Se completó una partida de motor por cada uno de los 15 despliegues originales, con barajado normal y dados digitales. El controlador de pruebas enviaba una asignación vacía en Reagrupar. El motor la rechazó en Ticinus, Trasimeno y Zama porque había bloques recuperables. Se conservó el estado inicial de cada partida y se repitieron las secuencias con el reparto sugerido.
 
 Las 15 partidas sumaron 531 turnos iniciados, 7.462 acciones y 879 tiradas digitales de combate. Se jugaron 29 tipos de carta. El diario reprodujo el estado final y ambos jugadores recibieron el mismo resultado. El controlador aplicó decisiones simplificadas, entre ellas declinar los contraataques y el primer golpe. Jugar una carta no acredita todas sus variantes. La interfaz se comprobó con un navegador simulado.
+
+### V78 — Reacciones verificadas con reinicio de SQLite
+
+Dos partidas sintéticas acotadas usan sesiones de ambos jugadores y el diario real de SQLite. En la primera, una decisión de Primer golpe sobrevive al cierre y reapertura de la base, sin revelar al atacante la carta del defensor ni dejarle tirar mientras espera. La tirada física acordada elimina al atacante, da la victoria inmediata al defensor y el resultado se conserva al volver a abrir. En la segunda, Contraataque copia una orden de izquierda en sentido relativo a cada jugador; la elección de piezas elegibles se conserva al reabrir y el turno se completa.
+
+Estas pruebas no son partidas de escenarios oficiales ni verifican la interfaz en navegador. Quedan por ensayar esas reacciones junto con evasión y respuesta al combate durante partidas completas.
