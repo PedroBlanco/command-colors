@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {startRevisionStream} from './revision-stream.mjs';
+import {startRevisionStream,startAncientsLabRevisionStream} from './revision-stream.mjs';
 
 const ID='123e4567-e89b-42d3-a456-426614174000';
 const TOKEN='test-authenticated-session-token-001';
@@ -13,6 +13,7 @@ class TestResponse extends EventEmitter {
   flushHeaders(){}
   write(chunk){ if(this.ended)throw new Error('WRITE_AFTER_CLOSE'); this.chunks.push(chunk); }
   end(){this.ended=true;this.emit('close');}
+  destroy(){this.destroyed=true;this.end();}
   get text(){return this.chunks.join('');}
 }
 
@@ -158,4 +159,87 @@ test('SEC-001 SSE: logout during async store lookup closes without revision emis
   await until(()=>res.ended);
   assert.deepEqual(calls,[TOKEN]);
   assert.doesNotMatch(res.text,/event: revision|gameRevision|SECRET/);
+});
+
+test('Ancients private SSE sends revision-only updates and closes on logout',async t=>{
+ const res=new TestResponse();
+ let revision=0,alive=true;
+ const stop=startAncientsLabRevisionStream({
+  res,token:TOKEN,matchId:ID,intervalMs:20,
+  identity:{resolveSession:()=>alive?{handle:'alice'}:null},
+  invitations:{getMatch:()=>({ok:true,status:'READY',revision:3,
+   players:[{handle:'alice',side:'A'},{handle:'bob',side:'B'}]})},
+  getStore:async()=>({
+   viewExperimentalSectionHistory:({sessionToken})=>{
+    assert.equal(sessionToken,TOKEN);
+    return {status:200,view:{matchId:ID,status:'LAB_ONLY',
+     you:'A',revision,yourHand:[{instanceId:'SECRET_CARD_A'}],
+     privateJournal:{deck:'SECRET_DECK'}}};
+   }
+  })
+ });
+ t.after(()=>{stop();if(!res.ended)res.end()});
+ await until(()=>res.text.includes('"gameRevision":0'));
+ revision=1;
+ await until(()=>res.text.includes('"gameRevision":1'));
+ assert.match(res.text,/"lobbyRevision":3/);
+ assert.doesNotMatch(res.text,/SECRET|yourHand|privateJournal|unitId|path/);
+ alive=false;
+ await until(()=>res.ended);
+ const before=res.text;
+ await sleep(50);
+ assert.equal(res.text,before);
+});
+
+test('Ancients private SSE does not publish when authenticated WAL projection belongs to another side',async t=>{
+ const res=new TestResponse();
+ const stop=startAncientsLabRevisionStream({
+  res,token:TOKEN,matchId:ID,intervalMs:20,
+  identity:{resolveSession:()=>({handle:'alice'})},
+  invitations:{getMatch:()=>({ok:true,status:'READY',
+   players:[{handle:'alice',side:'A'},{handle:'bob',side:'B'}]})},
+  getStore:async()=>({
+   viewExperimentalSectionHistory:()=>({status:200,view:{
+    matchId:ID,status:'LAB_ONLY',you:'B',revision:8,
+    yourHand:[{instanceId:'SECRET_FOREIGN_CARD'}]}})
+  })
+ });
+ t.after(()=>{stop();if(!res.ended)res.end()});
+ await until(()=>res.ended);
+ assert.doesNotMatch(res.text,/event: revision|gameRevision|SECRET/);
+});
+
+
+test('SSE closes a slow consumer without queuing further revisions, for both stream types',async t=>{
+ for(const start of [startRevisionStream,startAncientsLabRevisionStream]){
+  const res=new TestResponse();let revision=1;
+  const write=res.write.bind(res);
+  res.write=chunk=>{write(chunk);return !chunk.includes('event: revision');};
+  const stop=start({res,token:TOKEN,matchId:ID,intervalMs:20,
+   identity:{resolveSession:()=>({handle:'alice'})},
+   invitations:{getMatch:()=>({ok:true,status:'READY',revision:1,players:[{handle:'alice',side:'A'}]})},
+   getStore:async()=>({viewForSession:()=>({matchId:ID,you:'A',revision}),
+    viewExperimentalSectionHistory:()=>({status:200,view:{matchId:ID,you:'A',status:'LAB_ONLY',revision}})})});
+  t.after(()=>{stop();if(!res.ended)res.end();});
+  await until(()=>res.ended);assert.equal(res.destroyed,true);
+  const previous=res.text;revision++;await sleep(50);assert.equal(res.text,previous);
+ }
+});
+
+test('generic SSE fails closed on negative revisions, foreign sides and revoked legacy lookup',async t=>{
+ for(const mode of ['negative','foreign','revoked']){
+  const res=new TestResponse();let alive=true,calls=0;
+  const stop=startRevisionStream({res,token:TOKEN,matchId:ID,intervalMs:20,
+   identity:{resolveSession:()=>alive?{handle:'alice'}:null},
+   invitations:{getMatch:()=>({ok:true,status:'READY',revision:1,players:[{handle:'alice',side:'A'}]})},
+   getStore:async()=>{
+    if(mode==='revoked')alive=false;
+    const view=()=>{calls++;return {matchId:ID,you:mode==='foreign'?'B':'A',revision:mode==='negative'?-1:1};};
+    return mode==='revoked'?{view}:{viewForSession:view};
+   }});
+  t.after(()=>{stop();if(!res.ended)res.end();});
+  await until(()=>res.ended);
+  assert.doesNotMatch(res.text,/event: revision|gameRevision/);
+  assert.equal(calls,mode==='revoked'?0:1);
+ }
 });

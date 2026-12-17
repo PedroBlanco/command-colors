@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {createPilotLoginBudget} from './pilot-limits.mjs';
 import assert from 'node:assert/strict';
 import {browserConfig,cookieSession,sessionCookie,allowedBrowserRequest,validBrowserMutation} from './browser-session.mjs';
 
@@ -63,4 +64,27 @@ test('secure mode also rejects mismatched Host headers before routing',()=>{
   assert.equal(allowedBrowserRequest({headers:{host:'games.example.org'}},conf),true);
   assert.equal(allowedBrowserRequest({headers:{host:'attacker.example.org'}},conf),false);
   assert.equal(allowedBrowserRequest({headers:{host:'games.example.org:8443'}},conf),false);
+});
+
+test('private pilot bounds concurrent login work and refills a fixed-size budget',()=>{
+  let t=1000;
+  const reserve=createPilotLoginBudget(()=>t);
+  const a=reserve(),b=reserve();
+  assert.equal(typeof a,'function');
+  assert.equal(typeof b,'function');
+  assert.equal(reserve(),null);
+  a(); a(); // Double release must not increase concurrency.
+  const c=reserve();
+  assert.equal(typeof c,'function');
+  assert.equal(reserve(),null);
+  b(); c();
+  for(let i=0;i<9;i++)reserve()();
+  assert.equal(reserve(),null);
+  t+=4999;
+  assert.equal(reserve(),null);
+  t++;
+  reserve()();
+  assert.equal(reserve(),null);
+  t-=2000;
+  assert.equal(reserve(),null);
 });

@@ -5,6 +5,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {checkLocalLab, LOCAL_TEST_FILES} from './check-browser-lab.mjs';
 import {verifyTestInventory} from './check-test-inventory.mjs';
+import {loadAncientsScenarioDirectory,auditAncientsScenarioDirectory,parseScenarioAuditArgs} from './scenario-import.mjs';
+import {assertBase15,parseBase15Mode} from './scenario-batch-policy.mjs';
 
 test('diagnóstico es de solo lectura, no crea base ni directorios', async() => {
  const root=await mkdtemp(join(tmpdir(), 'ccw-preflight-'));
@@ -112,4 +114,57 @@ test('el manifiesto completo coincide con todos los archivos locales',()=>{
  const inventory=verifyTestInventory();
  assert.equal(inventory.ok,true,JSON.stringify(inventory));
  assert.equal(inventory.actual,LOCAL_TEST_FILES.length);
+});
+test('scenario directory imports validated JSON atomically and rejects invalid files',()=>runnerLab(async dir=>{
+ const example=await readFile(new URL('../scenarios/examples/ford-example-v1.json',import.meta.url));
+ await writeFile(join(dir,'ford.json'),example);
+ const catalog=loadAncientsScenarioDirectory(dir);
+ assert.equal(catalog.list().length,4);
+ assert.equal(catalog.setup('ford-example-v1').scenario.provenance.kind,'ORIGINAL');
+ const report=auditAncientsScenarioDirectory(dir,{expectedOfficialCount:0});
+ assert.equal(report.externalCount,1);assert.equal(report.catalogCount,4);
+ assert.deepEqual(report.counts,{OFFICIAL:0,COMMUNITY:0,ORIGINAL:1});
+ assert.equal(report.scenarios[0].id,'ford-example-v1');
+ assert.equal(report.scenarios[0].bytes,example.length);
+ assert.match(report.scenarios[0].sha256,/^[a-f0-9]{64}$/);
+ assert.deepEqual(report.scenarios[0].initial.handSizes,{A:4,B:5});
+ assert.equal(report.scenarios[0].initial.startingSide,'B');
+ assert.equal(report.scenarios[0].initial.emptyReplayVerified,true);
+ assert.equal(report.scenarios[0].initial.initialViewsChecked,true);
+ assert.equal(Object.hasOwn(report.scenarios[0].initial,'hands'),false);
+ assert.throws(()=>auditAncientsScenarioDirectory(dir,{expectBase15:true}),/SCENARIO_BASE_15_MISMATCH.*akragas-v1/);
+ assert.throws(()=>loadAncientsScenarioDirectory(dir,{expectBase15:true}),/SCENARIO_BASE_15_MISMATCH.*akragas-v1/);
+ assert.throws(()=>loadAncientsScenarioDirectory(undefined,{expectBase15:true}),/SCENARIO_BASE_15_DIRECTORY_REQUIRED/);
+ assert.throws(()=>loadAncientsScenarioDirectory(dir,{expectBase15:'1'}),/INVALID_EXPECT_BASE_15/);
+ assert.deepEqual(parseScenarioAuditArgs([dir,'--expect-base-15','--expect-official','15']),{directory:dir,options:{expectBase15:true,expectedOfficialCount:15}});
+ assert.throws(()=>parseScenarioAuditArgs([dir,'--expect-base-15','--expect-official','14']),/CONFLICTING_SCENARIO_EXPECTATIONS/);
+ assert.throws(()=>parseScenarioAuditArgs([dir,'--expect-base-15','--expect-base-15']),/Uso:/);
+ await writeFile(join(dir,'invalid-schema.json'),JSON.stringify({...JSON.parse(example),schemaVersion:99}));
+ assert.throws(()=>loadAncientsScenarioDirectory(dir),/SCENARIO_IMPORT_FAILED invalid-schema.json: INVALID_SCENARIO_DOCUMENT/);
+ await rm(join(dir,'invalid-schema.json'));
+ assert.throws(()=>auditAncientsScenarioDirectory(dir,{expectedOfficialCount:15}),/SCENARIO_OFFICIAL_COUNT_MISMATCH/);
+ await writeFile(join(dir,'bad.json'),'{');
+ assert.throws(()=>loadAncientsScenarioDirectory(dir),/SCENARIO_IMPORT_FAILED bad.json/);
+ assert.throws(()=>auditAncientsScenarioDirectory(dir),/SCENARIO_IMPORT_FAILED bad.json/);
+ await rm(join(dir,'bad.json'));
+ await writeFile(join(dir,'duplicate.json'),example);
+ assert.throws(()=>loadAncientsScenarioDirectory(dir),/DUPLICATE_SCENARIO_ID/);
+ await rm(join(dir,'duplicate.json'));
+ await writeFile(join(dir,'large.json'),Buffer.alloc(256*1024+1,32));
+ assert.throws(()=>loadAncientsScenarioDirectory(dir),/SCENARIO_FILE_SIZE/);
+ assert.equal(catalog.list().length,4);
+}));
+
+test('política RC1: identidad exacta y activación explícita, sin datos de batallas',()=>{
+ const ids=['akragas','crimissos','bagradas','ticinus','trebbia','trasimeno','cannae','dertosa','beneventum-ii','castulo','baecula','metaurus','ilipa','great-plains','zama'];
+ const docs=ids.map(id=>({id:id+'-v1',provenance:{kind:'OFFICIAL'}}));
+ assert.doesNotThrow(()=>assertBase15([...docs,{id:'example-v1',provenance:{kind:'ORIGINAL'}}]));
+ assert.throws(()=>assertBase15(docs.slice(1)),/missing akragas-v1/);
+ assert.throws(()=>assertBase15([...docs.slice(1),{id:'other-v1',provenance:{kind:'OFFICIAL'}}]),/unexpected other-v1/);
+ assert.throws(()=>assertBase15([...docs,docs[0]]),/official count 16/);
+ assert.throws(()=>assertBase15([{...docs[0],provenance:{kind:'COMMUNITY'}},...docs.slice(1)]),/missing akragas-v1/);
+ assert.equal(parseBase15Mode(undefined),false);
+ assert.equal(parseBase15Mode('0'),false);
+ assert.equal(parseBase15Mode('1'),true);
+ for(const value of ['','true','2'])assert.throws(()=>parseBase15Mode(value),/CCW_ANCIENTS_EXPECT_BASE_15/);
 });

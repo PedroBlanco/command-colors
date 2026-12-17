@@ -1,25 +1,48 @@
 # Matriz de cobertura — Ancients básico
 
-Estado: inventario preliminar. **Ninguna regla figura como implementada.** Fijar edición y erratas antes de aprobar interpretación normativa.
+Estado a 30/11/2026 — candidato V38 de la PR #188, commit `add968ac3ad707f622303602cfe5766f1137c538`. **Implementado** significa que existe lógica ejecutable en el diario de sección; no significa validado normativamente, fusionado ni certificado para producción. La matriz histórica inferior se conserva como evidencia de incrementos anteriores.
 
-| ID | Familia | Iteración objetivo |
-| --- | --- | --- |
-| R-01 | Topología 13×9, distancia, adyacencia y sectores compartidos | 1 |
-| R-02 | Escenarios, despliegue, iniciativa, tamaño de mano y victoria | 2 / 7 |
-| R-03 | Mazo y cartas de mando: robar, descartar, efectos y agotamiento | 3 / 6 |
-| R-04 | Órdenes y elegibilidad de unidades/líderes | 3 / 4 |
-| R-05 | Movimiento por unidad, líderes, ocupación y terreno | 4 / 6 |
-| R-06 | Combate a distancia, alcance, línea de visión y resultados | 5 / 6 |
-| R-07 | Cuerpo a cuerpo, dados, golpes y efectos | 5 / 6 |
-| R-08 | Retiradas, evasión, banderas y decisiones del defensor | 6 |
-| R-09 | Líderes: vinculación, bonificaciones y bajas | 6 |
-| R-10 | Elefantes, carros y casos particulares | 6 |
-| R-11 | Terrenos, obstáculos y modificadores | 6 |
-| R-12 | Avances, combates adicionales y excepciones | 6 |
-| R-13 | Orden de resolución y subprocesos de combate | 5 / 6 |
-| R-14 | Victoria y reglas especiales de escenario | 7 |
-| R-15 | Todas las cartas del juego básico | 6 / 7 |
-| R-16 | Erratas y clarificaciones adoptadas | 7 |
+| ID | Familia | Estado en V38 | Validación / carencia |
+| --- | --- | --- | --- |
+| R-01 | Geometría y sectores | Geometría oficial de 113 celdas, perspectiva relativa, fronteras compartidas; geometría histórica conservada | Regresión y cotejo de orientación |
+| R-02 | Escenarios | Importador versionado, despliegue, iniciativa y manos | 15 escenarios preparados fuera de Git; importación conjunta no verificada |
+| R-03 | Mazo y manos | Conservación de ejemplares, barajado, robo, descarte, reciclaje determinista | Regresión con mazo agotado y reacciones |
+| R-04 | Órdenes | Cartas ordinarias y especiales, selección de unidades y líderes, conectividad y asignación | Combinaciones de liderazgo, fronteras y fallback |
+| R-05 | Movimiento | Unidades a pie, montadas, líderes, restricciones y terreno | Contraste de casos límite y movimiento especial |
+| R-06 | Disparo | Alcance, visión, dados físicos/digitales, revisión, aplicación de bajas | Regresión de terreno y cartas |
+| R-07 | Cuerpo a cuerpo | Ataque, símbolos, impactos, pérdidas y respuesta | Casos combinados pendientes de validación |
+| R-08 | Retiradas y evasiones | Moral, rutas, bloqueos, marismas y escape de líderes | Rendimiento y alcanzabilidad en mapas extremos |
+| R-09 | Líderes | Asociación, apoyo, comprobaciones, bajas, escape y movimiento independiente | Combinaciones con terreno y reacciones |
+| R-10 | Unidades especiales | Elefantes, estampida, carros y máquinas de guerra | Bloqueo de elefante con dos líderes: interpretación provisional |
+| R-11 | Terreno | Restricciones, modificadores, fortificaciones y marismas | Validación por tipo de terreno y combinación |
+| R-12 | Ímpetu y combate adicional | Avance, combate adicional y segundo avance; límites | Interacción con Primer golpe, marismas y objetivos |
+| R-13 | Resolución | Secuencia de decisiones, actor autenticado, revisión y repetición física; V38 impide archivo sin efectos | No demostrada la ausencia de estados sin salida |
+| R-14 | Victoria y escenario | Medallas, objetivos, líder decisivo, crecimiento de mano, reservas y salida | Trebbia y Castulo: interpretaciones provisionales; escenarios reales sin validar |
+| R-15 | Cartas básicas | Definiciones y efectos implementados en el diario, incluidas Contraataque y Primer golpe | Cotejo de edición física y FAQ; no certificación de todas las combinaciones |
+| R-16 | Erratas y aclaraciones | Correcciones versionadas, decisiones documentadas | Falta revisión normativa completa y cierre de interpretaciones provisionales |
+
+### Condiciones de salida del laboratorio
+
+- Regresión nativa del árbol candidato y del diario histórico (incluida SQLite/HTTP/SSE, aislamiento de manos, sesiones e idempotencia).
+- Importación y validación de los quince escenarios externos con materiales autorizados.
+- Comprobación de partidas completas, estados de reacción y ausencia de bloqueos; V38 no permite archivar para esquivar errores.
+- Resolver alcance de deshacer/rectificación sin revelar cartas ni permitir repetir azar; no consta deshacer general certificado.
+- Consolidar la ruta de juego del diario frente a los prototipos sintéticos, sin borrar datos históricos ni eliminar módulos todavía usados.
+- Verificación de seguridad antes de publicación, y validación de interfaz PC/móvil. No hay despliegue de producción.
+
+### Inventario de tamaño previo a esta actualización
+
+Árbol Git completo, sin truncamiento. Clasificación por ruta/extensión: pruebas `*.test.*` y ejecutores de pruebas; documentación `docs/`, `diagrams/`, Markdown y backlog; implementación restante en `packages/`, `database/` y scripts operativos; otros prototipos, datos y configuración. Bytes versionados, no LOC ni tamaño comprimido. Main comparado con el candidato V38:
+
+| Categoría | Main archivos / bytes | V38 archivos / bytes |
+| --- | ---: | ---: |
+| Implementación | 84 / 507860 | 92 / 862529 |
+| Pruebas | 96 / 866872 | 96 / 1105962 |
+| Documentación | 86 / 541921 | 87 / 576992 |
+| Otros | 5 / 16157 | 6 / 20163 |
+| Total | 271 / 1932810 | 281 / 2565646 |
+
+Las 96 entradas de pruebas incluyen ejecutores: no equivalen a 96 suites. Priorizar funcionalidad, conservar pruebas de autoridad/replay/privacidad y retirar redundancias solo tras analizar dependencias y evidencias.
 
 Inventario de escenarios de referencia: Akragas, Crimissos River, Bagradas, Ticinus River, Trebbia, Lake Trasimenus, Cannae, Dertosa (Ebro), 2nd Beneventum, Castulo, Baecula, Metaurus, Ilipa, Great Plains y Zama.
 
@@ -702,3 +725,156 @@ focales y añadió comprobaciones integradas aún no ejecutadas.
 **La regresión integral de 81 suites y pruebas nativas Windows del
 nuevo commit siguen pendientes.** No se ha desplegado el laboratorio
 ni se permite su acceso por rutas HTTP.
+
+### Consolidación de la ruta SQLite (V38)
+
+Ruta principal: API autenticada → composición SQLite → `sqlite-section-ccwb-bridge.mjs` → `applySectionHistoryLabCommand` → registro atómico de estado, evento público y firma de idempotencia → proyección privada. Los adaptadores de previsualización y propuestas V2 continúan aislados; no son una autoridad alternativa. Se sustituye la caché de un único prefijo por una caché LRU de hasta ocho partidas por conexión, con presupuesto total de cuatro millones de caracteres (4 Mi caracteres, no bytes). Se conserva la comparación íntegra de prefijos y la verificación de estado, eventos y firmas, así como la verificación posterior a una escritura nueva. Un reintento idempotente proyecta directamente el snapshot que acaba de verificar dentro de la misma transacción, sin repetir la lectura completa. Sin migración, cambio de versión de reglas ni eliminación de compatibilidad. Pendientes prueba SQLite nativa, medida de rendimiento y revisión de consumidores históricos antes de retirar adaptadores.
+
+### Consolidación de adaptadores internos de movimiento
+
+Los métodos `precheckExperimentalSectionMovement`, `precheckExperimentalSectionLeaderMovement` y `precheckExperimentalSectionMovementSequence` comparten ahora las normalizaciones de datos de `staged-sequence-request-snapshot.mjs`. La copia estable y congelada se obtiene antes de entrar en la lectura SQLite; la sesión, pertenencia y replay se verifican dentro de la misma lectura como antes. Se rechazan accessors, propiedades adicionales incluso simbólicas y arrays dispersos; no se ejecutan getters ordinarios. No hay cambio en comandos públicos, reglas o diarios. Los adaptadores de propuestas V2 y de pruebas aisladas CCRL mantienen consumidores internos: no se retiran hasta completar el grafo de dependencias y la regresión. Inventario parcial: el puente de sección importa las previsualizaciones y el ciclo de vida de propuestas V2, y la composición SQLite ofrece métodos internos que las utilizan. Las fixtures CCRL emplean una base distinta de CCWB. La existencia de pruebas de una fixture no demuestra que sea necesaria para el juego actual.
+
+### Retirada del laboratorio de combate CCRL (30/11/2026)
+
+Se retira del árbol candidato un conjunto de 16 módulos y 17 suites que implementaban una base SQLite de pruebas independiente (identificador de aplicación CCRL), preadmisión de disparos, efectos directos y acuerdo/repetición de dados de líder en fixtures. No es el diario CCWB que utiliza el navegador y no se modifica ninguna base de datos existente ni su esquema. Evidencia: búsqueda de las 16 referencias de módulo en main (resultados completos) y cotejo SHA de ambos árboles Git completos; revisión textual de los módulos, pruebas y scripts cambiados en la rama candidata. No se hallaron consumidores externos al conjunto retirado salvo el manifiesto de suites, que se actualiza. Se conservan las primitivas reglamentarias compartidas, los tests de dados, pérdidas y secuencias, las pruebas del diario de sección, SQLite CCWB, autenticación, aislamiento HTTP/SSE y replay. El manifiesto pasa de 92 a 75 suites y coincide exactamente con los archivos de pruebas restantes en el árbol previsto.
+
+Reducción por bytes de blobs: implementación 101306; pruebas 188131; total 289437. No equivale a líneas ni a número de aserciones. Los archivos retirados y su documentación histórica siguen recuperables en el commit anterior [`25a949c`](https://github.com/PedroBlanco/command-colors/tree/25a949c073c297cdf919e2b3aab40189e7a55632) y sus antecesores; no se reescribe el historial. No se ofrece migración de fixtures CCRL a partidas CCWB. RF-09 sigue pendiente de completar para dados físicos auxiliares (p. ej. comprobaciones de líder): el diario actual admite declaraciones de combate principales, pero las comprobaciones auxiliares utilizan azar del servidor. La retirada no debe interpretarse como certificación de esa funcionalidad ni como eliminación del requisito. Recuperar las ideas del experimento si son útiles, integrándolas en el único diario autoritativo, no creando otra autoridad SQLite. Pendiente regresión nativa completa.
+
+Módulos retirados:
+- `packages/ancients-rules/sqlite-reservation-lab.mjs`
+- `packages/ancients-rules/sqlite-guarded-reservation.mjs`
+- `packages/ancients-rules/sqlite-lab-direct-hit-adapter.mjs`
+- `packages/ancients-rules/sqlite-lab-direct-hit-commit.mjs`
+- `packages/ancients-rules/sqlite-leader-after-hit-fixture.mjs`
+- `packages/ancients-rules/lab-direct-hit-effect.mjs`
+- `packages/ancients-rules/ranged-block-snapshot.mjs`
+- `packages/ancients-rules/ranged-hit-commit-preflight.mjs`
+- `packages/ancients-rules/lab-leader-dice-gate.mjs`
+- `packages/ancients-rules/lab-leader-reroll-attempt-contract.mjs`
+- `packages/ancients-rules/lab-leader-reroll-consent.mjs`
+- `packages/ancients-rules/lab-leader-reroll-review-state.mjs`
+- `packages/ancients-rules/lab-physical-leader-agreement.mjs`
+- `packages/ancients-rules/lab-physical-leader-reroll-attempt.mjs`
+- `packages/ancients-rules/lab-physical-leader-reroll-review.mjs`
+- `packages/ancients-rules/lab-reroll-consent-state.mjs`
+
+Suites retiradas:
+- `packages/ancients-rules/sqlite-reservation-lab.test.mjs`
+- `packages/ancients-rules/sqlite-guarded-reservation.test.mjs`
+- `packages/ancients-rules/sqlite-dice-staging.test.mjs`
+- `packages/ancients-rules/sqlite-lab-direct-hit-adapter.test.mjs`
+- `packages/ancients-rules/sqlite-lab-direct-hit-commit.test.mjs`
+- `packages/ancients-rules/sqlite-leader-after-hit-fixture.test.mjs`
+- `packages/ancients-rules/sqlite-leader-after-hit-adapter.test.mjs`
+- `packages/ancients-rules/sqlite-official-dice-preview.test.mjs`
+- `packages/ancients-rules/sqlite-block-loss-preview.test.mjs`
+- `packages/ancients-rules/sqlite-physical-leader-agreement-adapter.test.mjs`
+- `packages/ancients-rules/lab-direct-hit-effect.test.mjs`
+- `packages/ancients-rules/ranged-hit-commit-preflight.test.mjs`
+- `packages/ancients-rules/lab-leader-dice-gate.test.mjs`
+- `packages/ancients-rules/lab-leader-reroll-consent.test.mjs`
+- `packages/ancients-rules/lab-physical-leader-agreement.test.mjs`
+- `packages/ancients-rules/lab-physical-leader-reroll-attempt.test.mjs`
+- `packages/ancients-rules/lab-physical-leader-reroll-review.test.mjs`
+
+
+## V56 — Consolidación de las previsualizaciones privadas CCWB
+
+Las cuatro entradas internas de lectura de la composición SQLite comparten `readSectionPreview`: normalización previa, snapshot WAL, resolución de sesión y pertenencia, y comprobación de diario inicializado. Conservan sus códigos de error y las peticiones específicas. Las cinco operaciones del puente que previsualizan o preparan una propuesta V2 reutilizan `withVerifiedPreview`: comprueba el bando y verifica el replay antes de proyectar, sin introducir una transacción adicional. Las operaciones de escritura conservan sus propios bloqueos y guardias; ninguna previsualización autoriza una acción ni gana acceso HTTP. Se mantienen los módulos V2 con consumidores internos y su compatibilidad histórica; no se elimina un adaptador solo porque el navegador no lo utilice. Comparación de comportamiento antiguo/nuevo: 48 casos aislados V8 con dependencias simuladas, resultados y secuencia de llamadas idénticos (incluida denegación, rollback simulado y errores de replay). No son pruebas SQLite reales; regresión nativa pendiente. Sin nuevas suites ni cambios de esquema.
+
+
+## V57 — Consolidación del candidato de integración
+
+Base V45 de #187: `8448f1765388bc6bc602aeb8a8145f91381e80f7`. Candidato funcional V56: `5f41b19ca3fc5987c45f4c08033a57e762ebe80f`, 25 commits por delante de V45, sin divergencia; 356 por delante de main `1b32dcf33c3af6c646218380ed6c43a5d7d9e0aa`. Cadena V46–V56: #189–#195, #197–#200. #196 ya estaba cerrada como alternativa. V57 actualiza documentación del candidato, sin alterar código ejecutable, reglas persistidas ni esquema. Inventario completo del árbol V56: 75 archivos .test.mjs y 75 entradas de manifiesto; cero duplicados, ausentes o no inventariados. La descarga Git directa sigue bloqueada por DNS; no hay resultado TAP integral del candidato. Las pruebas aisladas de cada PR no equivalen a regresión nativa y no deben sumarse como una única batería. Las PR antiguas #186, #181, #142, #126, #111, #108, #104, #101, #95, #79 y #27 presentan divergencia de ascendencia respecto al candidato; no se integran automáticamente ni se presume equivalencia de contenido. Mantener el candidato en borrador, sin modificar main, hasta superar validaciones nativas, escenarios, seguridad y aceptación.
+
+
+## V63 — Endurecimiento de transporte y privacidad SSE
+
+Ambos flujos SSE cierran la conexión cuando `write()` indica contrapresión, en vez de seguir acumulando avisos. El cliente recupera la revisión duradera al reconectar. El SSE genérico rechaza revisiones negativas y proyecciones con bando explícitamente ajeno; si solo hay adaptador histórico por actor, vuelve a comprobar sesión y pertenencia después de la búsqueda asíncrona del almacén. El flujo Ancients sigue exigiendo su vista autenticada en SQLite y no publica manos ni estado. El gateway exige que el tipo de comando Ancients sea cadena y destruye respuestas rotas si las cabeceras ya se enviaron. Se conserva el límite global de 16 flujos; sin rutas, dependencias o esquemas nuevos. No sustituye una auditoría de seguridad de producción. Pendiente regresión integral y prueba HTTP real.
+
+
+## V64 — Preparación de RC1 (15/12/2026)
+
+#187 avanzó de V57 a V63 por fast-forward: 12 commits, 16 archivos, main intacta. #201 reconocida como fusionada por GitHub; #202–#206 cerradas por ascendencia comprobada (0 commits exclusivos), no como fusiones independientes. Ramas conservadas. Las otras 42 PR inicialmente abiertas presentan divergencia respecto a V63; no se presume equivalencia de contenido ni se cierran. V64 (#207) habilita `CCW_ANCIENTS_EXPECT_BASE_15=1` para rechazar un lote incompleto antes de SQLite, usando el mismo catálogo auditado que el servidor empleará. No cambia reglas, comandos, esquema ni diarios. Módulo de identidad/configuración: prueba nativa focal 12/12, Node 22.16.0, blob Git `ba616a4518108fcaed967937d6ffc59e67607d86`, TAP SHA-256 `461c2ef4b4c3abee854327f8329938f6a1cf9fa306cd6f19b16aba036d74e9f1`. Metadatos sintéticos, sin motor ni SQLite. Pruebas reales de importador/lanzador pendientes. 75 suites, sin añadir suites. #93 cerrada; SEC-001 se sigue en #94 (abierta). #97, #20 y #21 abiertas.
+
+### Puertas de aceptación de RC1 (pendientes de evidencia)
+
+| Puerta | Evidencia exigida |
+|---|---|
+| Árbol reproducible | SHA exacto; inventario sin discrepancias; 75 suites nativas, sin fallos y skips justificados; log TAP y SHA-256. |
+| Escenarios | Lote privado de 15 IDs oficiales, auditoría inicial y cotejo con edición y reglas especiales; sin publicar contenido licenciado. |
+| Partida completa | Dos actores autenticados desde invitación e inicialización hasta victoria; cartas, órdenes, movimiento, combate, reacciones, fin de turno y resultado. Ambos modos de dados y excepciones representativas. |
+| Persistencia | Reapertura, revisión monotónica, replay e idempotencia; concurrencia real y restauración desde copia en SQLite. |
+| Seguridad (#94, #97) | HTTP/SSE/SQLite reales; aislamiento de manos, pertenencia, revocación, no exposición de rutas experimentales y rechazo de comandos ilegales. |
+| Rectificaciones (#20) | Alcance de compensación y consenso documentado; impedir reversión unilateral de información revelada o azar. Las operaciones no soportadas se deniegan sin alterar partida. |
+| Interfaz | Flujo completo escritorio/móvil, recuperación de conexión y controles de actor/fase. |
+| Operación | Distinguir RC local de despliegue. Antes de Internet: lanzador no experimental, identidad real, HTTPS, operación, backup y recuperación verificados. No publicar el laboratorio loopback. |
+
+DNS impide descargar el árbol completo o ZIP en el contenedor. No se dispone de los 15 JSON privados. No declarar RC1 aceptada, fusionar main ni desplegar mientras falten evidencias. No iniciar Napoleonics. No se pide validación interactiva al usuario en esta etapa.
+
+
+## V65 — Protección de proyecciones genéricas y reapertura de partida finalizada
+
+Recuperación selectiva de la protección pendiente de #104 (no se fusiona su rama divergente): las denegaciones 401/404 prevalecen frente al marcador LAB_ONLY, las mutaciones con denegaciones de sesión, pertenencia o modo no serializan vistas y las vistas genéricas deben corresponder tanto a la partida como al bando autenticado. Se conserva la proyección propia para errores de juego como STALE_REVISION. No cambia el diario ni la aceptación de comandos reglamentarios. Se amplían dos suites existentes: HTTP con adaptadores erróneos y recorrido de reservas/salida/victoria con cierre de la conexión SQLite y reapertura real, sin reutilizar la composición inicial. No es una partida completa de combate ni validación del navegador. Las suites integrales aún no se han ejecutado. SEC-001 (#94) sigue abierto.
+
+Validación focal V65: Node.js 22.16.0 nativo, 26/26 casos del blob exacto `2b674f566cbba5cadff275682488e0eb90fbb7f0` (clasificador de respuestas, sin transporte ni SQLite), TAP SHA-256 `9e2c6aa8fae6be0aac9781777f488734fb4ce968db6fa58672c591a4b8f2cca3`. El caso de victoria ahora comienza con creación, invitación y aceptación a través de HTTP con cookies; verifica tercero no autorizado antes y después de reapertura. Configuración original determinista, victoria por salida, sin afirmar cobertura de combate ni ejecución de esa suite. El DNS sigue impidiendo el checkout integral. Inventario 75 suites.
+
+
+## V66 — Partida de combate y apagado del laboratorio
+
+Se amplía la suite HTTP/SQLite existente con una configuración ORIGINAL de geometría oficial, mazo inicial determinista solo en la prueba, dos actores autenticados y un tercero no autorizado. Recorre invitación, acuerdo bilateral de dados físicos, turno de B, movimiento de A, combate cuerpo a cuerpo, decisión de primer golpe, defensa por battle back, rechazo/repetición de una declaración letal, victoria del defensor, reapertura de SQLite, reintento idempotente y denegación de comandos posteriores. Las proyecciones privadas y el historial público se comparan en ambos lados. Se reutiliza el cliente de prueba HTTP del caso de reservas; no se añade una suite. Prueba preparada, no ejecutada aún: no certificar reglas, navegador ni lote comercial.
+
+Corrección operativa: el lanzador loopback cierra las conexiones SSE de revisión al detenerse, sin abortar las solicitudes HTTP ordinarias en curso. El gateway evita iniciar una suscripción si la respuesta se cerró durante una búsqueda asíncrona de almacén. No cambia el diario, el protocolo de combate ni el esquema SQLite. Se requiere comprobación nativa del lanzador y de la suite HTTP. DNS de github.com continúa fallando en el entorno de ejecución.
+
+Validación focal ejecutada V66: Node 22.16.0, 2/2 casos sobre el lanzador exacto `f6a00937daec0aa16d30ce2d4de0e185f3ba48e2` (hash Git comprobado) con sockets HTTP reales y dobles de gateway, catálogo y composición. SIGINT y SIGTERM cierran ambas rutas SSE, permiten completar una solicitud ordinaria en curso y cierran la composición simulada. TAP SHA-256 `5414f705c0ca7fe160462106eed282d27af30d495a772b4b114514829e187bab`. No es integración con el gateway/SQLite real. Se amplía la prueba existente del lanzador para mantener una suscripción SSE abierta hasta el cierre por señal en POSIX; en Windows child.kill no simula la entrega de SIGTERM, por lo que allí sigue verificándose reapertura, no el manejador de señal. El recorrido de combate y las dos suites integrales siguen pendientes de ejecución.
+
+
+## V67 — Regresión nativa y recuperación del historial (16/12/2026)
+
+Se recuperó el acceso Git HTTPS de lectura con la CA de confianza suministrada al entorno (`git -c http.sslCAInfo="$SSL_CERT_FILE" clone …`; configuración local `http.sslCAInfo` en el checkout, sin desactivar TLS). Ya no se depende de reconstrucciones parciales para ejecutar pruebas; la publicación se realiza por el conector GitHub cuando Git HTTPS solicita credenciales. La primera batería sobre el árbol V66 `9a2f9ed7dec993055349beda14929b52ec52b508` detectó 33 fallos: 1112/1145, 75 suites, Node.js 24.24.0, SQLite nativo y HTTP/SSE reales, TAP SHA-256 `ca2a8e8b557983fe447f3d59ad829a1aeebf9715cdf18b0af5188d1d97ee7801`.
+
+La revisión encontró un defecto real: los cinco eventos de preparación de combate heredaban el discriminante del plan (`RANGED_PREVIEW`/`CLOSE_PREVIEW`) en vez del tipo de evento. V67 conserva los tipos de evento canónicos al escribir; el verificador SQLite admite exclusivamente la serialización anterior exacta de esos cinco tipos, manteniendo el cotejo de todos los campos, claves y secuencias. Los eventos antiguos permanecen intactos y se muestran con el título correspondiente, incluido primer golpe, contraataque y combate adicional. Se comprueba reapertura con evento legado, reintento idempotente y detección de alteración del tipo o dados. Se corrigen pruebas obsoletas de terreno, elección bilateral de dados y DOM simulado, sin retirar casos ni ampliar el manifiesto.
+
+**Regresión confirmada:** sobre el árbol Git `3ca34a4b93e71b65a33b5280dca972d1a4c42985` (commit local `a644276f73962f27218617444d47e7a438e152f8`, commit publicado equivalente `ca82c95f17d597d7e392b13bbc874db488eef284`), `node scripts/run-test-suite.mjs --log=.local-data/regression/v67-20261216.tap`, Linux, Node.js 24.24.0: 75 suites, 1145/1145 PASS, 0 FAIL, 0 SKIP, salida 0, 36,7 s; SHA-256 `38373ebd00f8e98b1dd41770499709b9620343c08e9049926eac6afbeb271bdd`. Incluye los recorridos reales HTTP/SQLite de V65–V66, cierre de SSE, privacidad, replay y victoria. No equivale a aceptación visual, validación Windows o auditoría de seguridad de producción. Lote privado de escenarios aún no instalado ni cotejado; mantener candidato pre-RC1 y main intacta. Las 42 PR divergentes antiguas no se cierran sin verificar equivalencia funcional, aunque el trabajo activo V64–V67 puede consolidarse por ascendencia exacta sobre #187.
+
+
+## V68 — Administración local y recuperación de credenciales (16/12/2026)
+
+Se elimina la necesidad de borrar una base de pruebas cuando se pierden las credenciales: el operador de confianza puede listar identificadores, crear cuentas, resetear contraseñas y revocar sesiones mediante `scripts/sqlite-maintenance.mjs account-list|account-create|account-reset|account-revoke`. Alta y recuperación generan contraseñas aleatorias de 24 bytes, mostradas únicamente tras la operación exitosa; no se pasan por argv ni se guardan en archivos. El reset actualiza sal/hash y elimina sesiones en una transacción SQLite, conservando el ID y las partidas; la revocación por sí sola no cambia la contraseña. La comparación posterior al KDF del inicio de sesión se efectúa bajo bloqueo de escritor para impedir crear sesiones con una credencial invalidada concurrentemente. El mantenimiento exige una base regular ya inicializada con esquema v1 y no permite crear una base vacía; no hay rutas web administrativas ni cambio de esquema. Se conserva el límite loopback y el uso de datos ficticios. El procedimiento de recuperación sustituye al anterior borrado de la base en README y docs/17.
+
+Prueba focal nativa: 32/32 (lifecycle, SQLite y lanzador real), SHA-256 `7469334a28c8a00918170439e49ea1e61f32423e9292b0628acd0e7de0a76eb8`. En la prueba del lanzador, el segundo proceso de mantenimiento crea un tercero, lo revoca, restablece la contraseña de B y comprueba vía HTTP la denegación de cookie y contraseña anteriores, el acceso nuevo con el mismo bando, la mano y revisión intactas y el acceso de A no afectado. Incluye una comprobación determinista de login concurrente a cambio de credenciales. No añade suites; añade un único caso y extiende dos existentes.
+
+**Regresión completa:** árbol Git probado `429cf59df7ae67fb52778be5f81b6238bf5b77a5` (commit local `0066564cf0d858c6e936d1bdcc32583a34724c99`, commit equivalente en GitHub `8177cc472eeef0c3bcbcee5c458bc814e59ee148`), `node scripts/run-test-suite.mjs --log=.local-data/regression/v68-20261216.tap`, Linux, Node.js 24.24.0, 75 suites, 1146/1146 PASS, 0 FAIL, 0 SKIP, salida 0, 36,2 s. TAP SHA-256 `e9206233d0ccd5e614c523f0b7c36e22792c11fb07be128e26781961c69af93f`. No es validación Windows, navegador físico ni seguridad de producción. Mantener pre-RC1; main intacta y sin cambios del motor de reglas o del lote privado.
+
+
+## V69 — Arranque y comprobación previa del candidato local (16/12/2026)
+
+El lanzador incorpora `--ancients`, `--candidate`, `--scenarios DIR`, `--db FILE`, `--port PORT`, `--check` y `--help`; mantiene argumento posicional y variables de entorno anteriores. `--candidate` implica modo Ancients y puerta estricta de los 15 identificadores básicos; `--scenarios` activa el modo local sin certificar reglas. Las opciones explícitas de ruta y puerto prevalecen sobre el entorno, pero no permiten desactivar el requisito estricto configurado. Se rechazan opciones desconocidas, repetidas, incompatibles o incompletas antes de abrir un listener. `--check` usa el mismo cargador de catálogo que el arranque, comprueba el esquema de una base presente en solo lectura e informa si se crearían cuentas; no crea SQLite, cuentas, sesiones ni listener. No prueba disponibilidad del puerto (el diagnóstico existente lo hace) ni acredita el lote privado. El lanzador real reserva loopback antes de crear SQLite, valida catálogo y esquema, y admite aprovisionamiento inicial sobre archivo vacío. Se rechazan archivos no regulares y esquemas ajenos. El acceso sigue limitado a 127.0.0.1; no se añade HTTP administrativo, no se modifica el motor o esquema ni se incorporan datos de escenarios publicados.
+
+Regresión nativa sobre el árbol Git `96b79cc626ec7d465b89ddd508ec3fdad34f4fb9` (commit local `9d54a6942c211bdead2e4484227c542313e9c6c8`, equivalente GitHub `0adb0feba8a81327d105e208486d8b164b8ce855`): 75 suites, 1147/1147 PASS, 0 FAIL, 0 SKIP, salida 0, 35,8 s, Linux Node.js 24.24.0, TAP SHA-256 `4f8cc72204de18f11ea3bbcfa4bb918d08fad4444b583ddc5daa129ed529be33`. Se extiende el arranque real con opciones y preflight de SQLite activo, persistencia, recuperación y cierre; una prueba adicional verifica ayuda, precedencia, rechazo de opciones/lote incompletos y no creación de base. La prueba no acredita un arranque con el lote privado de 15 ni Windows/navegador físico. La rama sigue en pre-RC1; main intacta.
+
+## V70 — Navegación entre partidas guardadas (16/12/2026)
+
+Mis partidas permite navegar por páginas de hasta 100 partidas, de creación más reciente a más antigua, y abrir una partida de cualquier página. El contrato de GET /api/matches conserva la primera página y añade el parámetro opcional before (UUID de la última partida de la página anterior) y nextCursor solo cuando existen más resultados. SQLite verifica sesión y pertenencia al cursor en la misma instantánea; un cursor ajeno o inexistente devuelve el mismo 404. La consulta no selecciona estado privado ni credenciales; el gateway valida la página y proyecta solo sus metadatos de pertenencia. El adaptador en memoria mantiene el mismo contrato. La interfaz invalida solicitudes superpuestas y elimina la navegación y selección al cambiar de cuenta o cerrar sesión. Una partida creada entre páginas no desplaza la continuación hacia atrás. La lista sigue reflejando el estado de la sala, no el resultado del juego. No se toca el esquema ni se eliminan partidas.
+
+Regresión nativa del árbol `244d491fadfbc7cb930a51849c8869018bd5ed92` (commit equivalente `5cce85024346c8e90ec1f755f12fc461c3cdcf9e`): 75 suites, 1.150/1.150 PASS, 0 FAIL, 0 SKIP, salida 0, 34,7 s; Linux Node.js 24.24.0, TAP SHA-256 `5979760ca6fc1c89d8d535bacbf22fb95b5f573ab6474c76d38734aab7c9ba75`. Tres casos nuevos en suites existentes (adaptador en memoria, HTTP/SQLite real con reapertura y navegador simulado). Sigue pendiente la aceptación visual/móvil, el lote privado de escenarios, las rectificaciones consensuadas y la revisión de producción. Sin cambios en main ni despliegue. Integración pre-RC1.
+
+## V71 — Sincronización del invitado al comenzar la partida
+
+Al inicializar la partida, el servidor cierra el canal genérico. El invitado en sala preparada vuelve a consultar su vista autorizada al perder ese canal, al volver a la pestaña y cada 12 segundos mientras esté visible. Al detectar la partida activa, el cliente cambia al canal privado. Se mantienen los controles de sesión y pertenencia y se descartan avisos de la suscripción anterior.
+
+La nueva prueba reprodujo el bloqueo en V70. V71 superó las 75 suites con 1.151 pruebas correctas en Node 24 sobre Linux. Se comprobó además la transición con dos sesiones HTTP, cierre SSE real, SQLite y DOM simulado. Falta la validación visual en navegadores de escritorio y móvil.
+
+## V72 — Rectificación por acuerdo al cerrar el movimiento
+
+En las partidas nuevas con rectificación de movimientos habilitada se puede solicitar deshacer el último movimiento ordinario inmediatamente después de cerrar la fase. Solo se conserva la opción si el movimiento era reversible y el cierre no tuvo efectos adicionales. Cualquier acción posterior aceptada consume la opción. Las partidas antiguas conservan el comportamiento registrado en su estado inicial.
+
+Durante la solicitud, el rival puede aceptar o rechazar y el solicitante puede retirarla. La partida espera hasta que se tome una decisión. Aceptar restaura la situación previa al movimiento y reabre la fase. Rechazar o retirar conserva el movimiento y el cierre. El historial público registra las decisiones y la revisión afectada. La copia previa se mantiene privada. No permite repetir azar, recuperar cartas reveladas ni deshacer combates.
+
+Regresión de 75 suites en Linux con Node 24.24.0, 1.152 pruebas superadas y ninguna omitida. Comprobados el acuerdo tras reabrir SQLite, los reintentos, las revisiones desactualizadas, la reproducción del historial y los controles en interfaz simulada. Quedan fuera de esta entrega la rectificación general de otros tipos de acción y la aceptación visual con dos navegadores.
+
+## V73 — Recuperación de partidas tras desconexiones
+
+Si la comprobación de identidad falla temporalmente, se ocultan los datos privados. La pestaña conserva en memoria el identificador de la partida y el nombre de usuario para recuperarla. Durante un máximo de cuatro minutos, con la pestaña visible, se reintenta cada doce segundos y al recuperar la conexión o volver a la pestaña. Solo se vuelve a consultar la partida si el servidor confirma la misma cuenta. No se reenvían acciones. Si caduca el plazo, hay que volver a identificarse y abrir la partida.
+
+Se probaron dos partidas sintéticas hasta la victoria. En una se reinició el servidor y se reabrió SQLite durante una rectificación, una decisión defensiva y una disputa de dados. Se comprobó la vista de ambos participantes y el rechazo de un tercero. La recuperación de la interfaz se probó con un navegador simulado. Sigue pendiente la validación visual con dos navegadores reales.

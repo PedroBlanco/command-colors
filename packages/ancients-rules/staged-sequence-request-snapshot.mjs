@@ -64,6 +64,27 @@ function action(value){
 }
 
 /**
+ * Shared stable input for the legacy unit and leader movement previews.
+ * The caller still authenticates membership under the same read snapshot.
+ */
+export function snapshotStagedMovementRequest(request,idField){
+  try{
+    if(idField!=='unitId'&&idField!=='leaderId')return null;
+    const r=record(request,['sessionToken','expectedRevision',idField,'path']);
+    if(!r||typeof r.sessionToken!=='string'||
+       !Number.isSafeInteger(r.expectedRevision)||r.expectedRevision<0||
+       typeof r[idField]!=='string'||!ID.test(r[idField])||r[idField]==='__proto__')
+      return null;
+    const path=dense(r.path,1,32,coordinate);
+    return path===null?null:Object.freeze({
+      sessionToken:r.sessionToken,expectedRevision:r.expectedRevision,[idField]:r[idField],path
+    });
+  }catch{
+    return null;
+  }
+}
+
+/**
  * Returns a frozen validated request for PRIVATE read-only server use.
  * Caller MUST keep sessionToken internal; it is never included in projections.
  * On any malformed/hostile input returns null and never a partial request.

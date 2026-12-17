@@ -51,6 +51,23 @@ test('SQLite: identities and sessions survive a close and reopen',()=>local(asyn
  assert.ok(b.token);assert.notEqual(b.token,alice);
 }));
 
+test('SQLite: an in-flight login cannot create a session after credentials change',()=>local(async open=>{
+ const first=open(),second=open();
+ await first.identity.provisionAccount({handle:'alice',password:PASSWORD});
+ const replacement='replacement-password-test-00001';
+ await second.identity.provisionAccount({handle:'bob',password:replacement});
+ const db=second.unsafeTestDatabase();
+ const next=db.prepare('SELECT salt,password_hash FROM accounts WHERE handle=?').get('bob');
+ // logIn reads Alice's old credentials synchronously before awaiting scrypt.
+ // Change those credentials on a separate connection before KDF completion.
+ const pending=first.identity.logIn({handle:'alice',password:PASSWORD});
+ db.prepare('UPDATE accounts SET salt=?,password_hash=? WHERE handle=?')
+   .run(next.salt,next.password_hash,'alice');
+ assert.equal((await pending).code,'INVALID_CREDENTIALS');
+ assert.equal(db.prepare('SELECT count(*) AS n FROM sessions').get().n,0);
+ assert.equal((await first.identity.logIn({handle:'alice',password:replacement})).ok,true);
+}));
+
 test('SQLite: invitations, join and match access remain persistent',()=>local(async open=>{
  const a=open();const alice=await account(a,'alice'),bob=await account(a,'bob'),eve=await account(a,'eve');
  const created=a.invitations.createMatch({sessionToken:alice});

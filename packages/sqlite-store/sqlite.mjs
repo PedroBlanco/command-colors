@@ -5,15 +5,14 @@
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes, randomUUID, createHash, scrypt as callbackScrypt, timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync,lstatSync} from 'node:fs';
 import {dirname} from 'node:path';
-import {initializeSchema, CCW_SCHEMA_SQL} from './schema-version.mjs';
+import {initializeSchema, inspectSchema, CCW_SCHEMA_SQL} from './schema-version.mjs';
 import {createSqliteCommandDeckStore, hasCommandDeck} from '../command-deck/sqlite-game.mjs';
 import {createSqliteAncientsSectionBridge, hasExperimentalSectionHistory} from '../ancients-rules/sqlite-section-ccwb-bridge.mjs';
 import {makeSectionMutationSessionGuard} from './section-mutation-session-guard.mjs';
-import {snapshotStagedSequenceRequest,snapshotFootTransactionProbeRequest} from '../ancients-rules/staged-sequence-request-snapshot.mjs';
+import {snapshotStagedMovementRequest,snapshotStagedSequenceRequest,snapshotFootTransactionProbeRequest} from '../ancients-rules/staged-sequence-request-snapshot.mjs';
 import {snapshotFootPathV2StageRequest} from '../ancients-rules/private-foot-path-v2-sqlite-stage.mjs';
-import {inBounds} from '../hex-grid/hex.mjs';
 
 const scrypt = promisify(callbackScrypt);
 const KDF = Object.freeze({N: 16384, r: 8, p: 1, maxmem: 32 * 1024 * 1024});
@@ -23,6 +22,7 @@ const HANDLE = /^[a-z][a-z0-9_-]{2,31}$/;
 const digest = token => createHash('sha256').update(token).digest('hex');
 const randomToken = () => randomBytes(32).toString('base64url');
 const denied = code => ({ok: false, code});
+const validPassword = p => typeof p === 'string' && p.length >= 12 && p.length <= 256 && !p.includes('\0');
 const decode = json => JSON.parse(json);
 
 function normalizeHandle(value) {
@@ -59,20 +59,24 @@ function project(row, actor) {
 }
 
 /** In-process synchronous transactions. File locks also serialize separate SQLite processes. */
-export function openSqliteComposition({file, clock = Date.now,
+export function openSqliteComposition({file, clock = Date.now, existingOnly = false,
   sessionTtlMs = 12*60*60*1000, invitationTtlMs = 72*60*60*1000} = {}) {
-  if (typeof file !== 'string' || !file || file === ':memory:' || typeof clock !== 'function'
+  if (typeof file !== 'string' || !file || file === ':memory:' || typeof clock !== 'function' || typeof existingOnly !== 'boolean'
       || !Number.isSafeInteger(sessionTtlMs) || sessionTtlMs < 1000
       || !Number.isSafeInteger(invitationTtlMs) || invitationTtlMs < 1000) {
     throw new TypeError('Parámetros de base de datos de prueba inválidos');
   }
-  mkdirSync(dirname(file), {recursive: true});
+  if (existingOnly) {
+    if (!lstatSync(file).isFile()) throw new Error('SOURCE_NOT_REGULAR_FILE');
+  } else mkdirSync(dirname(file), {recursive: true});
   const db = new DatabaseSync(file);
   try {
     db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=4000;');
     // Reject unknown/future versions before writing anything to this database.
     // Adopt metadata version 0 only when the former lab schema matches exactly.
-    initializeSchema(db, () => db.exec(CCW_SCHEMA_SQL));
+    if (existingOnly) {
+      if (inspectSchema(db).status !== 'current') throw new Error('DATABASE_NOT_INITIALIZED');
+    } else initializeSchema(db, () => db.exec(CCW_SCHEMA_SQL));
     db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
   } catch (error) {
     db.close();
@@ -102,7 +106,7 @@ export function openSqliteComposition({file, clock = Date.now,
   const sessions = {
     async provisionAccount({handle, password} = {}) {
       const h = normalizeHandle(handle);
-      if (!h || typeof password !== 'string' || password.length < 12 || password.length > 256 || password.includes('\0')) return denied('INVALID_ACCOUNT');
+      if (!h || !validPassword(password)) return denied('INVALID_ACCOUNT');
       const salt = randomBytes(16);
       const passwordHash = await scrypt(password, salt, 64, KDF);
       const id = randomUUID();
@@ -117,15 +121,23 @@ export function openSqliteComposition({file, clock = Date.now,
     },
     async logIn({handle, password} = {}) {
       const h = normalizeHandle(handle);
-      if (typeof password !== 'string' || password.length < 12 || password.length > 256) return denied('INVALID_CREDENTIALS');
+      if (!validPassword(password)) return denied('INVALID_CREDENTIALS');
       const account = h ? selectAccount.get(h) : null;
       const salt = account ? Buffer.from(account.salt, 'hex') : Buffer.alloc(16, 0);
       const candidate = await scrypt(password, salt, 64, KDF);
       if (!account || !timingSafeEqual(candidate, Buffer.from(account.password_hash, 'hex'))) return denied('INVALID_CREDENTIALS');
-      const token = randomToken(), expiresAt = clock() + sessionTtlMs;
-      db.prepare('INSERT INTO sessions(token_digest,user_id,expires_at) VALUES (?,?,?)')
-        .run(digest(token), account.id, expiresAt);
-      return {ok: true, token, expiresAt};
+      // The asynchronous KDF can finish after a password reset on another
+      // process. Only issue a session if the credential used is still current
+      // under the same writer lock used for resetting and revoking sessions.
+      return atomic(() => {
+        const live = selectAccount.get(h);
+        if (!live || live.id !== account.id || live.salt !== account.salt ||
+            live.password_hash !== account.password_hash) return denied('INVALID_CREDENTIALS');
+        const token = randomToken(), expiresAt = clock() + sessionTtlMs;
+        db.prepare('INSERT INTO sessions(token_digest,user_id,expires_at) VALUES (?,?,?)')
+          .run(digest(token), live.id, expiresAt);
+        return {ok:true, token, expiresAt};
+      });
     },
     resolveSession(token) {
       if (typeof token !== 'string' || token.length > 256 || token.length < 20) return null;
@@ -138,6 +150,35 @@ export function openSqliteComposition({file, clock = Date.now,
     }
   };
 
+  // Trusted local operator only. No HTTP route or end-user authorization
+  // is attached to these operations. Account IDs and match membership survive.
+  const accountAdmin = Object.freeze({
+    async resetPassword({handle, password} = {}) {
+      const h = normalizeHandle(handle);
+      if (!h || !validPassword(password)) return denied('INVALID_ACCOUNT');
+      const salt = randomBytes(16);
+      const passwordHash = await scrypt(password, salt, 64, KDF);
+      return atomic(() => {
+        const account = selectAccount.get(h);
+        if (!account) return denied('ACCOUNT_NOT_FOUND');
+        db.prepare('UPDATE accounts SET salt=?, password_hash=? WHERE id=?')
+          .run(salt.toString('hex'), passwordHash.toString('hex'), account.id);
+        const revoked = db.prepare('DELETE FROM sessions WHERE user_id=?').run(account.id).changes;
+        return {ok:true, handle:h, revokedSessions:Number(revoked)};
+      });
+    },
+    revokeSessions({handle} = {}) {
+      const h = normalizeHandle(handle);
+      if (!h) return denied('INVALID_ACCOUNT');
+      return atomic(() => {
+        const account = selectAccount.get(h);
+        if (!account) return denied('ACCOUNT_NOT_FOUND');
+        const revoked = db.prepare('DELETE FROM sessions WHERE user_id=?').run(account.id).changes;
+        return {ok:true, handle:h, revokedSessions:Number(revoked)};
+      });
+    }
+  });
+
   const invitations = {
     createMatch({sessionToken} = {}) {
       // Authorization must be observed after BEGIN IMMEDIATE: a concurrent
@@ -149,6 +190,31 @@ export function openSqliteComposition({file, clock = Date.now,
         db.prepare('INSERT INTO matches(id, owner_id, private_state) VALUES (?,?,?)')
           .run(id, user.userId, JSON.stringify(initialState(id)));
         return {ok:true, matchId:id};
+      });
+    },
+    listMatches({sessionToken,before=null} = {}) {
+      return readSnapshot(() => {
+        const user=sessions.resolveSession(sessionToken);
+        if(!user)return denied('UNAUTHENTICATED');
+        // A cursor is usable only by a member of that match, in the same snapshot.
+        if(before!==null&&(
+          typeof before!=='string'||!UUID.test(before)||!db.prepare(
+            'SELECT 1 FROM matches WHERE id=? AND (owner_id=? OR guest_id=?)'
+          ).get(before,user.userId,user.userId)))return denied('NOT_FOUND');
+        // Explicit projection: no private_state, invitation token, account ID,
+        // hand or event history is selected. Membership shares the session snapshot.
+        const rows=db.prepare(`SELECT m.id AS matchId,
+          CASE WHEN m.owner_id=? THEN 'A' ELSE 'B' END AS side,
+          CASE WHEN m.owner_id=? THEN guest.handle ELSE owner.handle END AS opponent,
+          CASE WHEN m.guest_id IS NULL THEN 'INVITING' ELSE 'READY' END AS status
+          FROM matches m JOIN accounts owner ON owner.id=m.owner_id
+          LEFT JOIN accounts guest ON guest.id=m.guest_id
+          WHERE (m.owner_id=? OR m.guest_id=?)
+            AND (? IS NULL OR m.rowid<(SELECT rowid FROM matches WHERE id=?))
+          ORDER BY m.rowid DESC LIMIT 101`).all(user.userId,user.userId,user.userId,user.userId,before,before);
+        const more=rows.length>100;
+        return {ok:true,handle:user.handle,more,...(more?{nextCursor:rows[99].matchId}:{}),
+          matches:rows.slice(0,100).map(row=>({...row}))};
       });
     },
     getMatch({sessionToken, matchId} = {}) {
@@ -250,6 +316,18 @@ export function openSqliteComposition({file, clock = Date.now,
         ? checkActor(member, session.userId) : null;
       return actor ? {actor} : {error:{status:404,code:'NOT_FOUND'}};
     }
+    // All private previews share one authentication and membership snapshot.
+    // Normalize the untrusted request before entering this read transaction.
+    function readSectionPreview(stable,invalidCode,preview,trustedContext) {
+      if(stable===null)return {status:400,code:invalidCode};
+      return readSnapshot(() => {
+        const identity=resolveSectionLabActor(stable.sessionToken);
+        if(identity.error)return identity.error;
+        if(!hasExperimentalSectionHistory(rowOrThrow()))
+          return {status:409,code:'SECTION_LAB_NOT_INITIALIZED'};
+        return preview(identity.actor,stable,trustedContext);
+      });
+    }
     const plainLabRequest = value => value !== null && typeof value === 'object'
       && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
     // A preflight check provides a useful rejection to the caller, but it is
@@ -325,7 +403,8 @@ export function openSqliteComposition({file, clock = Date.now,
       },
       /** Private experimental projection bound to the live participant session. */
       viewExperimentalSectionHistory(request = {}) {
-        if (!plainLabRequest(request) || Object.keys(request).some(k => k !== 'sessionToken'))
+        if (!plainLabRequest(request) || Object.keys(request).some(k => !['sessionToken','before'].includes(k)) ||
+            (Object.hasOwn(request,'before') && (!Number.isSafeInteger(request.before) || request.before<1)))
           return {status:400,code:'INVALID_SECTION_LAB_REQUEST'};
         // Keep the session, membership and private projection on one WAL
         // snapshot. Revocation before the snapshot's first read is rejected.
@@ -334,7 +413,7 @@ export function openSqliteComposition({file, clock = Date.now,
           if (identity.error) return identity.error;
           if (!hasExperimentalSectionHistory(rowOrThrow()))
             return {status:409,code:'SECTION_LAB_NOT_INITIALIZED'};
-          return {status:200,code:'SECTION_LAB_VIEW',view:sectionHistory.view(identity.actor)};
+          return {status:200,code:'SECTION_LAB_VIEW',view:sectionHistory.view(identity.actor,request.before)};
         });
       },
       /**
@@ -357,97 +436,27 @@ export function openSqliteComposition({file, clock = Date.now,
        *  server-owned unit profiles/terrain are passed separately from request.
        *  No new HTTP route, no game mutation, no raw private journal returned. */
       precheckExperimentalSectionMovement(request = {},trustedContext) {
-        if (!plainLabRequest(request) ||
-            Object.keys(request).length!==4 ||
-            !['sessionToken','expectedRevision','unitId','path'].every(k => Object.hasOwn(request,k)) ||
-            typeof request.sessionToken!=='string' ||
-            !Number.isSafeInteger(request.expectedRevision) || request.expectedRevision<0 ||
-            typeof request.unitId!=='string' || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(request.unitId) ||
-            !Array.isArray(request.path) || request.path.length<1 || request.path.length>32 ||
-            !request.path.every(cell => plainLabRequest(cell) &&
-              Object.keys(cell).length===2 && Object.hasOwn(cell,'col') &&
-              Object.hasOwn(cell,'row') && inBounds(cell)))
-          return {status:400,code:'INVALID_SECTION_LAB_MOVEMENT_REQUEST'};
-        // One WAL snapshot binds identity, match membership, CCWB replay and
-        // the read-only movement filter; a concurrent logout cannot interleave.
-        return readSnapshot(() => {
-          const identity=resolveSectionLabActor(request.sessionToken);
-          if(identity.error)return identity.error;
-          if(!hasExperimentalSectionHistory(rowOrThrow()))
-            return {status:409,code:'SECTION_LAB_NOT_INITIALIZED'};
-          return sectionHistory.previewMovement(identity.actor,request,trustedContext);
-        });
+        return readSectionPreview(snapshotStagedMovementRequest(request,'unitId'),
+          'INVALID_SECTION_LAB_MOVEMENT_REQUEST',sectionHistory.previewMovement,trustedContext);
       },
       /** INTERNAL LAB ONLY. Preview a separately ordered leader's normal
        * movement under a single WAL snapshot of session, membership and the
        * private CCWB order journal. Never authorize movement or expose HTTP. */
       precheckExperimentalSectionLeaderMovement(request = {},trustedContext) {
-        if (!plainLabRequest(request) ||
-            Object.keys(request).length!==4 ||
-            !['sessionToken','expectedRevision','leaderId','path'].every(k => Object.hasOwn(request,k)) ||
-            typeof request.sessionToken!=='string' ||
-            !Number.isSafeInteger(request.expectedRevision) || request.expectedRevision<0 ||
-            typeof request.leaderId!=='string' ||
-            !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(request.leaderId) ||
-            request.leaderId==='__proto__' ||
-            !Array.isArray(request.path) || request.path.length<1 || request.path.length>32 ||
-            !request.path.every(cell => plainLabRequest(cell) &&
-              Object.keys(cell).length===2 && Object.hasOwn(cell,'col') &&
-              Object.hasOwn(cell,'row') && inBounds(cell)))
-          return {status:400,code:'INVALID_SECTION_LAB_LEADER_REQUEST'};
-        return readSnapshot(() => {
-          const identity=resolveSectionLabActor(request.sessionToken);
-          if(identity.error)return identity.error;
-          if(!hasExperimentalSectionHistory(rowOrThrow()))
-            return {status:409,code:'SECTION_LAB_NOT_INITIALIZED'};
-          return sectionHistory.previewLeaderMovement(identity.actor,request,trustedContext);
-        });
+        return readSectionPreview(snapshotStagedMovementRequest(request,'leaderId'),
+          'INVALID_SECTION_LAB_LEADER_REQUEST',sectionHistory.previewLeaderMovement,trustedContext);
       },
       /** INTERNAL LAB ONLY: hypothetical movement sequence, read-only and
        * based on the same WAL snapshot as session, membership and replay.
        * No public route, commands, mutations or gameplay authorization. */
       precheckExperimentalSectionMovementSequence(request = {},trustedContext) {
-        if (!plainLabRequest(request) ||
-            Object.keys(request).length!==3 ||
-            !['sessionToken','expectedRevision','actions'].every(k => Object.hasOwn(request,k)) ||
-            typeof request.sessionToken!=='string' ||
-            !Number.isSafeInteger(request.expectedRevision) || request.expectedRevision<0 ||
-            !Array.isArray(request.actions) || request.actions.length<1 ||
-            request.actions.length>117 ||
-            !request.actions.every(action => plainLabRequest(action) &&
-              Object.keys(action).length===3 &&
-              ['kind','id','path'].every(k => Object.hasOwn(action,k)) &&
-              ['UNIT','LEADER'].includes(action.kind) &&
-              typeof action.id==='string' &&
-              /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(action.id) &&
-              action.id!=='__proto__' &&
-              Array.isArray(action.path) && action.path.length>0 &&
-              action.path.length<=32 &&
-              action.path.every(cell => plainLabRequest(cell) &&
-                Object.keys(cell).length===2 &&
-                Object.hasOwn(cell,'col') && Object.hasOwn(cell,'row') &&
-                inBounds(cell))))
-          return {status:400,code:'INVALID_SECTION_LAB_SEQUENCE_REQUEST'};
-        return readSnapshot(() => {
-          const identity=resolveSectionLabActor(request.sessionToken);
-          if(identity.error)return identity.error;
-          if(!hasExperimentalSectionHistory(rowOrThrow()))
-            return {status:409,code:'SECTION_LAB_NOT_INITIALIZED'};
-          return sectionHistory.previewMovementSequence(identity.actor,request,trustedContext);
-        });
+        return readSectionPreview(snapshotStagedSequenceRequest(request),
+          'INVALID_SECTION_LAB_SEQUENCE_REQUEST',sectionHistory.previewMovementSequence,trustedContext);
       },
       /** INTERNAL, read-only: session, membership and verified order replay share WAL snapshot. */
       precheckExperimentalSectionVerifiedFootCore(request = {},trustedScenario) {
-        const stable=snapshotStagedSequenceRequest(request);
-        if(stable===null)
-          return {status:400,code:'INVALID_SECTION_LAB_FOOT_CORE_REQUEST'};
-        return readSnapshot(() => {
-          const identity=resolveSectionLabActor(stable.sessionToken);
-          if(identity.error)return identity.error;
-          if(!hasExperimentalSectionHistory(rowOrThrow()))
-            return {status:409,code:'SECTION_LAB_NOT_INITIALIZED'};
-          return sectionHistory.previewVerifiedFootCore(identity.actor,stable,trustedScenario);
-        });
+        return readSectionPreview(snapshotStagedSequenceRequest(request),
+          'INVALID_SECTION_LAB_FOOT_CORE_REQUEST',sectionHistory.previewVerifiedFootCore,trustedScenario);
       },
       /**
        * INTERNAL LAB ONLY: evaluate a future commit's admission gates under
@@ -637,7 +646,7 @@ export function openSqliteComposition({file, clock = Date.now,
 
   let closed = false;
   function close() {if (!closed) {db.close(); closed = true;}}
-  return Object.freeze({identity:sessions, invitations, getStore, close,
+  return Object.freeze({identity:sessions, accountAdmin, invitations, getStore, close,
     /** Raw DB access FOR INTEGRATION TESTS ONLY; never expose to HTTP. */
     unsafeTestDatabase:()=>db});
 }

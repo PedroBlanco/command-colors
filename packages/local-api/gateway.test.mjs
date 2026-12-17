@@ -164,3 +164,52 @@ test('API: deck initialization never exposes another match private hand',()=>{
     assert.equal(initialized,1);
   },services);
 });
+
+test('SEC-001: generic HTTP refuses wrong-side views and prioritizes authorization',async()=>{
+ const services=fixture();
+ let state={matchId:MATCH,you:'B',yourHand:['SECRET_B']},calls=0;
+ services.getStore=async()=>({viewForSession:()=>state,publicEventsForSession:()=>{calls++;return [];},
+  dispatchForSession:()=>{calls++;return {status:200,code:'APPLIED'};}});
+ await withApi(async({request})=>{
+  await createReady(request);
+  for(const [code,status] of [['UNAUTHENTICATED',401],['NOT_FOUND',404],[null,503]]){
+   state=code?{matchId:MATCH,you:'A',status:'LAB_ONLY',code,yourHand:['SECRET_B']}:
+     {matchId:MATCH,you:'B',yourHand:['SECRET_B']};
+   for(const [method,path,body] of [['GET','',undefined],['GET','/events',undefined],['POST','/commands',{type:'pass_demo_turn'}]]){
+    const res=await request(method,'/api/matches/'+MATCH+path,A,body);
+    assert.equal(res.status,status);
+    assert.deepEqual(res.body,{code:code??'SERVICE_UNAVAILABLE'});
+   }
+  }
+  assert.equal(calls,0);
+ },services);
+});
+
+test('SEC-001: generic mutations never serialize denied or wrong-side hands',async()=>{
+ const services=fixture();
+ const own={matchId:MATCH,you:'A',revision:1,yourHand:['SECRET_A']};
+ const wrong={...own,you:'B',yourHand:['SECRET_B']};
+ let result;
+ services.getStore=async()=>({viewForSession:()=>own,initializeCommandDeckForSession:()=>result,dispatchForSession:()=>result});
+ await withApi(async({request})=>{
+  await createReady(request);
+  for(const [value,status,code] of [
+   [{status:409,code:'UNAUTHENTICATED',view:wrong},401,'UNAUTHENTICATED'],
+   [{status:409,code:'NOT_FOUND',view:wrong},404,'NOT_FOUND'],
+   [{status:409,code:'SECTION_LAB_MODE_ACTIVE',view:wrong},409,'SECTION_LAB_MODE_ACTIVE'],
+   [{status:403,code:'FORBIDDEN',view:wrong},403,'FORBIDDEN'],
+   [{status:200,code:'APPLIED',view:wrong},503,'SERVICE_UNAVAILABLE'],
+   [{status:200,code:'APPLIED',view:{...own,status:'LAB_ONLY'}},503,'SERVICE_UNAVAILABLE']
+  ]){
+   result=value;
+   for(const path of ['/deck/initialize','/commands']){
+    const res=await request('POST','/api/matches/'+MATCH+path,A,path==='/commands'?{type:'pass_demo_turn'}:{});
+    assert.equal(res.status,status);
+    assert.deepEqual(res.body,{code});
+   }
+  }
+  result={status:409,code:'STALE_REVISION',view:own};
+  const stale=await request('POST','/api/matches/'+MATCH+'/commands',A,{type:'pass_demo_turn'});
+  assert.equal(stale.status,409);assert.deepEqual(stale.body.state,own);
+ },services);
+});

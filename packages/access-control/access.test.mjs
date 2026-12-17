@@ -149,3 +149,18 @@ test('login session expiry also blocks access to existing match', async () => {
   moveTime(101_000);
   assert.equal(invitations.getMatch({sessionToken:tokens.alice,matchId}).code,'UNAUTHENTICATED');
 });
+
+test('in-memory match listing applies the same membership-bound cursor', async()=>{
+  const {invitations,tokens}=await setup();
+  const ids=Array.from({length:102},()=>invitations.createMatch({sessionToken:tokens.alice}).matchId);
+  const first=invitations.listMatches({sessionToken:tokens.alice});
+  assert.deepEqual(first.matches.map(m=>m.matchId),ids.slice(2).reverse());
+  assert.equal(first.nextCursor,ids[2]);
+  assert.equal(first.more,true);
+  const second=invitations.listMatches({sessionToken:tokens.alice,before:first.nextCursor});
+  assert.equal(second.more,false);
+  assert.equal(second.nextCursor,undefined);
+  assert.deepEqual(second.matches.map(m=>m.matchId),ids.slice(0,2).reverse());
+  assert.deepEqual(invitations.listMatches({sessionToken:tokens.bob,before:first.nextCursor}),
+    {ok:false,code:'NOT_FOUND'});
+});
