@@ -1,0 +1,251 @@
+"""Drive one privately supplied Ancients scenario using only browser controls."""
+import argparse
+import collections
+import json
+import re
+import socket
+import subprocess
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def ready(page, name):
+    item = page.locator('#' + name)
+    return item.is_visible() and item.is_enabled()
+
+
+def select(page, name, *, last=False):
+    item = page.locator('#' + name)
+    opts = item.locator('option:not(:disabled)').evaluate_all('xs => xs.map(x => x.value)')
+    if opts:
+        item.select_option(opts[-1 if last else 0])
+
+
+def open_details(page, element):
+    for detail in reversed(page.locator('#'+element).locator('xpath=ancestor::details').all()):
+        if not detail.evaluate('e => e.open'):
+            detail.locator(':scope > summary').click()
+
+
+def cube(col, row):
+    x = col - row//2
+    return (x,-x-row,row)
+
+
+def distance(a,b):
+    return max(abs(x-y) for x,y in zip(cube(*a),cube(*b)))
+
+
+def ordered_movement(page, state, rejected):
+    board = state['board']
+    stationary = set(state['movedUnitIds']) | set(state['unitsLockedByLeader'])
+    occupied = {(u['col'],u['row']) for u in board + state['leaders']}
+    enemies = [(u['col'],u['row']) for u in board if u['side'] != state['you']]
+    if not enemies:
+        return False
+
+    def range_to_enemy(cell):
+        return min(distance(cell,e) for e in enemies)
+
+    units = [u for u in board if u['id'] in state['orderedUnitIds'] and u['id'] not in stationary]
+    for unit in sorted(units,key=lambda u: range_to_enemy((u['col'],u['row']))):
+        start = unit['col'],unit['row']
+        old = range_to_enemy(start)
+        if old <= 1:
+            continue
+        def hexagon(cell):
+            return page.locator(f'#ancients-board g[data-col="{cell[0]}"][data-row="{cell[1]}"]')
+        hexagon(start).press('Enter')
+        candidates = page.locator('#ancients-board g[data-col][data-row]').evaluate_all(
+            'xs => xs.map(x => [Number(x.dataset.col), Number(x.dataset.row)])'
+        )
+        for target in sorted(map(tuple,candidates),key=lambda p:(range_to_enemy(p),abs(p[0]-6),p)):
+            if distance(start,target)!=1 or target in occupied or range_to_enemy(target)>=old or (unit['id'],target) in rejected:
+                continue
+            hexagon(target).press('Enter')
+            if ready(page,'ancients-move'):
+                return (unit['id'],target)
+            hexagon(start).press('Enter')
+    return False
+
+
+def pick_action(pages, states, rejected):
+    for side,page in pages.items():
+        s=states[side]
+        if ready(page,'ancients-accept-dice-mode'):
+            return side,'ancients-accept-dice-mode',None
+        for button, option, last in (
+            ('ancients-roll-leader',None,False),
+            ('ancients-evade-rampage','ancients-rampage-evasion',False),
+            ('ancients-choose-rampage-target','ancients-rampage-choice',False),
+            ('ancients-roll-rampage','ancients-rampage-choice',False),
+            ('ancients-elephant-red-ignore',None,False),
+            ('ancients-confirm-morale','ancients-morale-choice',True),
+            ('ancients-confirm-retreat','ancients-retreat-choice',False),
+            ('ancients-evade-leader','ancients-evasion-choice',False),
+            ('ancients-confirm-unit-evade','ancients-unit-evade-choice',False),
+            ('ancients-accept-battle-back',None,False),
+            ('ancients-decline-battle-back',None,False),
+            ('ancients-confirm-momentum','ancients-momentum-choice',False),
+            ('ancients-decline-bonus-close',None,False),
+            ('ancients-roll-digital',None,False),
+            ('ancients-finalize-ranged',None,False),
+        ):
+            if ready(page,button):
+                if option:
+                    select(page,option,last=last)
+                return side,button,None
+        if s['turn'] != side:
+            continue
+        if ready(page,'ancients-play'):
+            opts = page.locator('#ancients-card option:not(:disabled)').evaluate_all(
+                'xs => xs.filter(x=>x.value).map(x=>[x.value,x.textContent])')
+            for val,_ in sorted(opts,key=lambda x: not bool(re.search(r'^Orden',x[1]))):
+                page.locator('#ancients-card').select_option(val)
+                if ready(page,'ancients-play'):
+                    return side,'ancients-play',None
+        if s['phase']=='ASSIGN_ORDERS':
+            if ready(page,'ancients-rally-suggest'):
+                page.locator('#ancients-rally-suggest').click()
+            elif not s.get('selectionCard',{}).get('rallyOptions'):
+                opts=page.locator('#ancients-units option:not(:disabled)').evaluate_all('xs=>xs.map(x=>x.value)')
+                choice=s.get('selectionCard') or {}
+                cap=choice.get('maximumOrders',1)
+                if len(opts) and cap>0 and page.locator('#ancients-units').is_enabled():
+                    page.locator('#ancients-units').select_option(opts[:min(cap,1) if choice.get('connected') or choice.get('family')=='LEADERSHIP' else cap])
+                if not ready(page,'ancients-order') and len(opts) and page.locator('#ancients-units').is_enabled():
+                    page.locator('#ancients-units').select_option(opts[:1])
+            if ready(page,'ancients-order'):
+                return side,'ancients-order',None
+        if ready(page,'ancients-finish-movement'):
+            move=ordered_movement(page,s,rejected)
+            return side,('ancients-move' if move else 'ancients-finish-movement'),move
+        if ready(page,'ancients-prepare-ranged'):
+            choices=s.get('combatLab',{}).get('candidates',[])
+            if choices:
+                best=max(range(len(choices)),key=lambda i: choices[i]['diceCount'])
+                page.locator('#ancients-ranged-choice').select_option(str(best))
+            return side,'ancients-prepare-ranged',None
+        if ready(page,'ancients-end'):
+            return side,'ancients-end',None
+    return None
+
+
+def main(args):
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1',0))
+        port=sock.getsockname()[1]
+    with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
+        server=subprocess.Popen(
+            ['node',str(ROOT/'scripts/browser-lab.mjs'),'--candidate','--scenarios',args.directory,
+             '--db',tmp+'/candidate.sqlite','--port',str(port)],text=True,stdout=subprocess.PIPE)
+        try:
+            passwords={}
+            for line in server.stdout:
+                if m:=re.match(r'Cuenta de prueba (alice|bob): (\S+)',line):
+                    passwords[m[1]]=m[2]
+                if line.startswith('Laboratorio del navegador:'):
+                    break
+            assert len(passwords)==2,'candidate server did not start'
+            browser=pw.chromium.launch(executable_path=args.chromium,headless=True)
+            pages={
+                'A':browser.new_context(viewport={'width':1366,'height':768}).new_page(),
+                'B':browser.new_context(viewport={'width':390,'height':844},has_touch=True,is_mobile=True,device_scale_factor=2).new_page(),
+            }
+            for (side,page),who in zip(pages.items(),('alice','bob')):
+                page.goto(f'http://127.0.0.1:{port}')
+                page.locator('#handle').fill(who)
+                page.locator('#password').fill(passwords[who])
+                page.locator('#login-form button').click()
+                expect(page.locator('#current')).to_have_text('Conectado: '+who)
+            a,b=pages.values()
+            open_details(a,'create')
+            a.locator('#create').click()
+            open_details(a,'invite')
+            a.locator('#invitee').fill('bob')
+            a.locator('#invite').click()
+            expect(a.locator('#invite-token')).not_to_have_text('—')
+            open_details(b,'accept')
+            b.locator('#received').fill(a.locator('#invite-token').inner_text())
+            b.locator('#accept').click()
+            open_details(a,'ancients-start')
+            expect(a.locator('#ancients-start')).to_be_enabled(timeout=18000)
+            a.locator('#ancients-scenario').select_option(args.scenario)
+            a.locator('#ancients-start').click()
+            for page in pages.values():
+                expect(page.locator('#ancients-controls')).to_be_visible(timeout=18000)
+            match=a.locator('#match-id').input_value()
+            stats=collections.Counter()
+            rejected=set()
+            for _ in range(args.limit):
+                states={side:page.evaluate(
+                    "id => fetch('/api/matches/'+id+'/ancients-lab', {cache:'no-store'}).then(r => {if(!r.ok)throw Error('state '+r.status); return r.json()}).then(x=>x.state)",
+                    match
+                ) for side,page in pages.items()}
+                s=states['A']
+                assert s['revision']==states['B']['revision']
+                if args.opening and stats['ancients-end']>=2 and stats['ancients-finalize-ranged']>=1:
+                    print('OPENING',s['revision'],json.dumps(stats),flush=True)
+                    return
+                if s.get('diceLab',{}).get('victory',{}).get('winner'):
+                    winner=s['diceLab']['victory']['winner']
+                    for side,page in pages.items():
+                        expect(page.locator('#ancients-final-title')).to_contain_text(
+                            re.compile('victoria' if side==winner else 'derrota',re.I),timeout=18000)
+                    print('COMPLETE',s['revision'],json.dumps(stats),flush=True)
+                    return
+                mine={c['instanceId'] for c in s['yourHand']}
+                theirs={c['instanceId'] for c in states['B']['yourHand']}
+                assert not mine & theirs
+                for role,own,other in [('A',mine,theirs),('B',theirs,mine)]:
+                    ids=set(pages[role].locator('#ancients-hand button').evaluate_all('xs => xs.map(x=>x.value)'))
+                    assert ids==own and not ids & other, 'rendered cards differ from private projection'
+                if s['diceModeAgreement']['mode']!='DIGITAL' and not stats['ancients-propose-dice-mode']:
+                    side,button,move='A','ancients-propose-dice-mode',None
+                else:
+                    action=pick_action(pages,states,rejected)
+                    if not action:
+                        for side,view in states.items():
+                            dice=view.get('diceLab',{})
+                            allowed=[k for k,v in dice.items() if k.startswith('can') and v]
+                            pending=[k for k,v in dice.items() if ('Pending' in k or k=='blocker') and v]
+                            print(side,view['phaseActions'],view['combatActions'],allowed,pending,dice.get('blocker'), flush=True)
+                        raise AssertionError(f'No policy action for revision {s["revision"]}: {s["phase"]}/{s["cardInPlay"]}')
+                    side,button,move=action
+                page=pages[side]
+                with page.expect_response(lambda r:r.url.endswith('/ancients-lab/commands') and r.request.method=='POST') as command:
+                    page.locator('#'+button).click()
+                result=command.value
+                if not result.ok:
+                    if move and result.status in (409,422):
+                        rejected.add(move)
+                        continue
+                    raise AssertionError(f'{button} rejected at revision {s["revision"]}: {result.status} {result.json().get("code")}')
+                revision=result.json()['revision']
+                assert revision==s['revision']+1, 'accepted command did not advance one revision'
+                for p in pages.values():
+                    p.wait_for_function(
+                        "n => JSON.parse(document.querySelector('#state').textContent).revision === n",
+                        arg=revision,timeout=18000)
+                stats[button]+=1
+                rejected.clear()
+                if revision%20==0:
+                    print('PROGRESS',revision,json.dumps(stats),flush=True)
+            raise AssertionError(f'Action limit reached; no winner: {dict(stats)}')
+        finally:
+            server.terminate()
+            server.wait(timeout=10)
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('directory')
+    parser.add_argument('scenario')
+    parser.add_argument('--chromium')
+    parser.add_argument('--limit',type=int,default=800)
+    parser.add_argument('--opening',action='store_true',help='stop after two turns and at least one resolved combat')
+    main(parser.parse_args())
