@@ -304,3 +304,9 @@ Las 15 partidas sumaron 531 turnos iniciados, 7.462 acciones y 879 tiradas digit
 Dos partidas sintéticas acotadas usan sesiones de ambos jugadores y el diario real de SQLite. En la primera, una decisión de Primer golpe sobrevive al cierre y reapertura de la base, sin revelar al atacante la carta del defensor ni dejarle tirar mientras espera. La tirada física acordada elimina al atacante, da la victoria inmediata al defensor y el resultado se conserva al volver a abrir. En la segunda, Contraataque copia una orden de izquierda en sentido relativo a cada jugador; la elección de piezas elegibles se conserva al reabrir y el turno se completa.
 
 Estas pruebas no son partidas de escenarios oficiales ni verifican la interfaz en navegador. Quedan por ensayar esas reacciones junto con evasión y respuesta al combate durante partidas completas.
+
+### V79 — Partida sintética completa en dos sesiones de Chromium
+
+El ensayo opcional de navegador completa una partida mínima con Primer golpe. Ambos jugadores abren la misma partida en contextos independientes de escritorio y emulación móvil. El defensor es el único que puede activar su carta; tras reiniciar el servidor y volver a abrir la partida, el atacante confirma la tirada declarada por el defensor y ambos ven el resultado final. Se utiliza SQLite real y las acciones se realizan desde los controles de la página.
+
+Con Node.js y Python con Playwright y Chromium disponibles: `python scripts/e2e/defensive-browser.py`. Se puede añadir la ruta de un ejecutable Chromium como argumento. El ensayo solo abre un puerto local y usa datos sintéticos temporales. No acredita partida con un escenario oficial, teléfono físico ni reconexión automática tras reinicio.
