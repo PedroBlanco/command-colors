@@ -53,3 +53,16 @@ datos de prueba.
 La copia verificada y la restauración local ya tienen un ensayo reproducible
 en [Chromium](70-prueba-recuperacion-navegador.md). Este documento no prueba
 todavía el proxy, cuentas reales, monitorización ni rollback en el VPS.
+
+### Alcance de las incidencias antes de abrir acceso
+
+| Incidencia | Garantía de la candidata local | Lo que no debe darse por cerrado |
+| --- | --- | --- |
+| #20, rectificación | El último movimiento ordinario reversible puede corregirse en su ventana. Tras cerrar el movimiento, pedir rectificación bloquea la partida hasta el acuerdo del rival o la retirada del solicitante. El diario conserva un evento compensatorio. | No hay un deshacer general ni se revierte azar, conocimiento revelado o una acción posterior. |
+| #94, aislamiento | El gateway genérico no devuelve estado experimental. En loopback, las vistas privadas e historial se leen con sesión y pertenencia vigentes; las notificaciones transmiten revisiones, no manos. | El modo no está autorizado con cookies de producción; hace falta una entrada diferenciada y ensayada antes de invitados remotos. |
+| #97, autoridad de movimiento | Las partidas ensayadas pasan confirmaciones de movimiento por el diario SQLite experimental, con actor derivado de sesión e inspección de la revisión. | Los preflights privados siguen sin conferir autoridad. La evidencia del laboratorio no cierra un contrato de movimiento publicado para el piloto. |
+
+La propuesta para admisión remota es una entrada explícita y cerrada por defecto,
+con su propio conjunto mínimo de rutas, sin cuentas de demostración ni atajos.
+Debe verificarse en un entorno privado antes de cambiar la puerta actual.
+No basta con cambiar el host o poner un proxy delante del modo de laboratorio.

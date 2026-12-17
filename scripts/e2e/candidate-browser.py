@@ -163,22 +163,75 @@ def pick_action(pages, states, rejected, order_attempts):
     return None
 
 
+def start_server(directory, database, port):
+    return subprocess.Popen(
+        ['node',str(ROOT/'scripts/browser-lab.mjs'),'--candidate','--scenarios',directory,
+         '--db',database,'--port',str(port)],text=True,stdout=subprocess.PIPE)
+
+
+def await_server(server):
+    passwords={}
+    for line in server.stdout:
+        if m:=re.match(r'Cuenta de prueba (alice|bob): ([^ ]+)$',line.strip()):
+            passwords[m[1]]=m[2]
+        if line.startswith('Laboratorio del navegador:'):
+            return passwords
+    raise AssertionError('candidate server did not start')
+
+
+def maintenance(*args):
+    return json.loads(subprocess.run(
+        ['node',str(ROOT/'scripts/sqlite-maintenance.mjs'),*args],check=True,
+        text=True,capture_output=True).stdout)
+
+
+def assert_final(pages, revision, winner):
+    for side,page in pages.items():
+        expect(page.locator('#ancients-final-title')).to_contain_text(
+            re.compile('victoria' if side==winner else 'derrota',re.I),timeout=18000)
+    public = history(pages['A'],revision)
+    assert public == history(pages['B'],revision)
+    return public
+
+
+def inspect(page, match):
+    return page.evaluate(
+        "id => fetch('/api/matches/'+id+'/ancients-lab', {cache:'no-store'}).then(r => {if(!r.ok)throw Error('state '+r.status); return r.json()}).then(x=>x.state)",
+        match)
+
+
+def verify_nonmember(browser, origin, database, match):
+    credentials=maintenance('account-create',database,'observer')
+    context=browser.new_context()
+    try:
+        page=context.new_page()
+        page.goto(origin)
+        page.locator('#handle').fill('observer')
+        page.locator('#password').fill(credentials['password'])
+        page.locator('#login-form button').click()
+        expect(page.locator('#current')).to_have_text('Conectado: observer')
+        open_details(page,'refresh')
+        page.locator('#match-id').fill(match)
+        with page.expect_response(lambda r:r.url.endswith('/api/matches/'+match)) as read:
+            page.locator('#refresh').click()
+        assert read.value.status in (403,404), 'nonparticipant read did not fail closed'
+        expect(page.locator('#ancients-controls')).not_to_be_visible()
+        assert not page.locator('#ancients-hand button').count()
+    finally:
+        context.close()
+
+
 def main(args):
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
         port=sock.getsockname()[1]
     with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
-        server=subprocess.Popen(
-            ['node',str(ROOT/'scripts/browser-lab.mjs'),'--candidate','--scenarios',args.directory,
-             '--db',tmp+'/candidate.sqlite','--port',str(port)],text=True,stdout=subprocess.PIPE)
+        db, backup, restored=(tmp+'/'+name+'.sqlite' for name in ('candidate','backup','restored'))
+        origin=f'http://127.0.0.1:{port}'
+        server=start_server(args.directory,db,port)
         try:
-            passwords={}
-            for line in server.stdout:
-                if m:=re.match(r'Cuenta de prueba (alice|bob): (\S+)',line):
-                    passwords[m[1]]=m[2]
-                if line.startswith('Laboratorio del navegador:'):
-                    break
-            assert len(passwords)==2,'candidate server did not start'
+            passwords=await_server(server)
+            assert len(passwords)==2,'fresh fixture did not create its two accounts'
             browser=pw.chromium.launch(executable_path=args.chromium,headless=True)
             pages={
                 'A':browser.new_context(viewport={'width':1366,'height':768}).new_page(),
@@ -211,10 +264,7 @@ def main(args):
             rejected=set()
             order_attempts=0
             for _ in range(args.limit):
-                states={side:page.evaluate(
-                    "id => fetch('/api/matches/'+id+'/ancients-lab', {cache:'no-store'}).then(r => {if(!r.ok)throw Error('state '+r.status); return r.json()}).then(x=>x.state)",
-                    match
-                ) for side,page in pages.items()}
+                states={side:inspect(page,match) for side,page in pages.items()}
                 s=states['A']
                 assert s['revision']==states['B']['revision']
                 if args.opening and stats['ancients-end']>=2 and stats['ancients-finalize-ranged']>=1:
@@ -222,11 +272,26 @@ def main(args):
                     return
                 if s.get('diceLab',{}).get('victory',{}).get('winner'):
                     winner=s['diceLab']['victory']['winner']
-                    for side,page in pages.items():
-                        expect(page.locator('#ancients-final-title')).to_contain_text(
-                            re.compile('victoria' if side==winner else 'derrota',re.I),timeout=18000)
                     print('FINISHED',s['revision'],winner,flush=True)
-                    assert history(pages['A'],s['revision']) == history(pages['B'],s['revision'])
+                    public=assert_final(pages,s['revision'],winner)
+                    if args.restore:
+                        maintenance('backup',db,backup)
+                        server.terminate()
+                        server.wait(timeout=10)
+                        for page in pages.values():
+                            expect(page.locator('#connection')).to_contain_text('Reconectando')
+                        maintenance('restore',backup,restored)
+                        server=start_server(args.directory,restored,port)
+                        assert not await_server(server),'restored fixture unexpectedly reprovisioned accounts'
+                        for page in pages.values():
+                            expect(page.locator('#connection')).to_have_text(
+                                'Avisos de partida conectados',timeout=20000)
+                        for side,page in pages.items():
+                            recovered=inspect(page,match)
+                            assert recovered==states[side], 'restored projection differs'
+                        assert assert_final(pages,s['revision'],winner)==public
+                        verify_nonmember(browser,origin,restored,match)
+                        print('RESTORED',s['revision'],flush=True)
                     print('COMPLETE',s['revision'],json.dumps(stats),flush=True)
                     return
                 mine={c['instanceId'] for c in s['yourHand']}
@@ -292,4 +357,8 @@ if __name__=='__main__':
     parser.add_argument('--chromium')
     parser.add_argument('--limit',type=int,default=800)
     parser.add_argument('--opening',action='store_true',help='stop after two turns and at least one resolved combat')
-    main(parser.parse_args())
+    parser.add_argument('--restore',action='store_true',help='restore a completed game into a different SQLite file')
+    options=parser.parse_args()
+    if options.restore and options.opening:
+        parser.error('--restore requires a complete game')
+    main(options)

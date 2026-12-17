@@ -51,3 +51,16 @@ la más reciente y coincidencia de todas las entradas de esa última página.
 La ejecución de las dos suites de aislamiento HTTP/SSE y SQLite pasó
 85 pruebas, sin fallos ni omisiones. No equivale a certificar un acceso por
 Internet ni a cerrar las demás comprobaciones de #21.
+
+## V84 — Restauración de un escenario autorizado finalizado
+
+Añadir `--restore` al comando de partida completa, sin `--opening`.
+En 422 revisiones, ambos perfiles llegaron al resultado de la partida. Se
+tomó una copia SQLite validada, se detuvo el proceso y se abrió la copia
+restaurada en otro fichero. Los dos navegadores recuperaron conexión sin
+recargar. Coincidieron las proyecciones privadas de cada participante, el
+resultado y las páginas de historial antes y después. Una tercera cuenta,
+autenticada pero no invitada, no pudo abrir el tablero ni ver una mano.
+
+La regresión nativa pasó 1.156 pruebas en 75 suites. El ensayo fue local;
+no habilita acceso remoto ni verifica un proxy del VPS.
