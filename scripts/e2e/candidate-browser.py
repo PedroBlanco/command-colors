@@ -73,7 +73,33 @@ def ordered_movement(page, state, rejected):
     return False
 
 
-def pick_action(pages, states, rejected):
+def order_cap(choice, attempts):
+    cap = choice.get('maximumOrders',1)
+    if choice.get('connected') or choice.get('fallback') or choice.get('family')=='LEADERSHIP':
+        cap = min(cap,1)
+    # Distinct bounded fallback for a rejected aggregate order.
+    return cap if not attempts else (1 if attempts == 1 and cap > 1 else 0)
+
+
+def history(page, revision):
+    panel = page.locator('#ancients-history')
+    if not panel.evaluate('e => e.open'):
+        panel.locator(':scope > summary').click()
+    summary = page.locator('#ancients-history-summary')
+    items = page.locator('#ancients-history-items > li')
+    latest = summary.inner_text()
+    expect(items.first.locator('strong')).to_have_text(re.compile(r'^#'+str(revision)+r''))
+    if ready(page,'history-older'):
+        page.locator('#history-older').click()
+        expect(summary).not_to_have_text(latest)
+        older = summary.inner_text()
+        assert older.endswith(' de '+str(revision)+'.')
+        page.locator('#history-latest').click()
+        expect(summary).to_have_text(latest)
+    return items.all_text_contents()
+
+
+def pick_action(pages, states, rejected, order_attempts):
     for side,page in pages.items():
         s=states[side]
         if ready(page,'ancients-accept-dice-mode'):
@@ -114,11 +140,13 @@ def pick_action(pages, states, rejected):
             elif not s.get('selectionCard',{}).get('rallyOptions'):
                 opts=page.locator('#ancients-units option:not(:disabled)').evaluate_all('xs=>xs.map(x=>x.value)')
                 choice=s.get('selectionCard') or {}
-                cap=choice.get('maximumOrders',1)
-                if len(opts) and cap>0 and page.locator('#ancients-units').is_enabled():
-                    page.locator('#ancients-units').select_option(opts[:min(cap,1) if choice.get('connected') or choice.get('family')=='LEADERSHIP' else cap])
-                if not ready(page,'ancients-order') and len(opts) and page.locator('#ancients-units').is_enabled():
-                    page.locator('#ancients-units').select_option(opts[:1])
+                board=s['board']
+                opponents=[(u['col'],u['row']) for u in board if u['side']!=side]
+                ranked=sorted((u for u in board if u['id'] in opts),
+                    key=lambda u:min((distance((u['col'],u['row']),q) for q in opponents),default=0))
+                cap=order_cap(choice,order_attempts)
+                if opts and page.locator('#ancients-units').is_enabled():
+                    page.locator('#ancients-units').select_option([u['id'] for u in ranked[:cap]])
             if ready(page,'ancients-order'):
                 return side,'ancients-order',None
         if ready(page,'ancients-finish-movement'):
@@ -181,6 +209,7 @@ def main(args):
             match=a.locator('#match-id').input_value()
             stats=collections.Counter()
             rejected=set()
+            order_attempts=0
             for _ in range(args.limit):
                 states={side:page.evaluate(
                     "id => fetch('/api/matches/'+id+'/ancients-lab', {cache:'no-store'}).then(r => {if(!r.ok)throw Error('state '+r.status); return r.json()}).then(x=>x.state)",
@@ -196,6 +225,7 @@ def main(args):
                     for side,page in pages.items():
                         expect(page.locator('#ancients-final-title')).to_contain_text(
                             re.compile('victoria' if side==winner else 'derrota',re.I),timeout=18000)
+                    assert history(pages['A'],s['revision']) == history(pages['B'],s['revision'])
                     print('COMPLETE',s['revision'],json.dumps(stats),flush=True)
                     return
                 mine={c['instanceId'] for c in s['yourHand']}
@@ -207,7 +237,7 @@ def main(args):
                 if s['diceModeAgreement']['mode']!='DIGITAL' and not stats['ancients-propose-dice-mode']:
                     side,button,move='A','ancients-propose-dice-mode',None
                 else:
-                    action=pick_action(pages,states,rejected)
+                    action=pick_action(pages,states,rejected,order_attempts)
                     if not action:
                         for side,view in states.items():
                             dice=view.get('diceLab',{})
@@ -224,6 +254,18 @@ def main(args):
                     if move and result.status in (409,422):
                         rejected.add(move)
                         continue
+                    choice=states[side].get('selectionCard') or {}
+                    if (button=='ancients-order' and result.status==409 and
+                        result.json().get('code')=='ORDERS_NOT_ELIGIBLE' and
+                        not choice.get('allRequired') and not choice.get('rallyOptions')):
+                        submitted=len(result.request.post_data_json.get('unitIds',[]))
+                        if submitted and order_attempts<2:
+                            for p in pages.values():
+                                assert p.locator('#state').evaluate('e=>JSON.parse(e.textContent).revision')==s['revision']
+                            order_attempts=1 if submitted>1 else 2
+                            stats['order-fallback']+=1
+                            print('ORDER_FALLBACK',s['revision'],choice.get('family'),submitted,flush=True)
+                            continue
                     raise AssertionError(f'{button} rejected at revision {s["revision"]}: {result.status} {result.json().get("code")}')
                 revision=result.json()['revision']
                 assert revision==s['revision']+1, 'accepted command did not advance one revision'
@@ -233,8 +275,9 @@ def main(args):
                         arg=revision,timeout=18000)
                 stats[button]+=1
                 rejected.clear()
+                order_attempts=0
                 if revision%20==0:
-                    print('PROGRESS',revision,json.dumps(stats),flush=True)
+                    print('PROGRESS',revision,s['diceLab'].get('victory',{}).get('banners'),json.dumps(stats),flush=True)
             raise AssertionError(f'Action limit reached; no winner: {dict(stats)}')
         finally:
             server.terminate()
