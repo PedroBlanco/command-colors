@@ -10,7 +10,8 @@ from urllib.parse import urlparse
 
 from playwright.sync_api import expect, sync_playwright
 
-here = Path(__file__).parent
+here = Path(__file__).resolve().parent
+maintenance = here.parent/'sqlite-maintenance.mjs'
 password = secrets.token_urlsafe(27)
 
 
@@ -51,20 +52,31 @@ with tempfile.TemporaryDirectory() as d,sync_playwright() as pw:
             open_match(page,match)
         assert 'Primer golpe' not in A.locator('#ancients-hand').inner_text()
         assert 'Primer golpe' in B.locator('#ancients-hand').inner_text()
+        for page in [A,B]:
+            expect(page.locator('#connection')).to_have_text('Avisos de partida conectados')
         A.locator('#ancients-card').select_option('fixture_card_0')
         A.locator('#ancients-play').click()
         A.locator('#ancients-units').select_option(['unitA'])
         A.locator('#ancients-order').click()
         A.locator('#ancients-finish-movement').click()
         A.locator('#ancients-prepare-ranged').click()
-        expect(B.locator('#ancients-accept-battle-back')).to_be_enabled(timeout=18000)
+        expect(A.locator('#ancients-accept-battle-back')).to_be_disabled()
+        expect(B.locator('#connection')).to_have_text('Avisos de partida conectados',timeout=20000)
+        expect(B.locator('#ancients-accept-battle-back')).to_be_enabled(timeout=20000)
         expect(A.locator('#ancients-accept-battle-back')).to_be_disabled()
         expect(B.locator('#ancients-accept-battle-back')).to_have_text('Jugar Primer golpe')
+        backup=d+'/backup.sqlite'
+        restored=d+'/restored.sqlite'
+        subprocess.run(['node',str(maintenance),'backup',db,backup],check=True,capture_output=True,text=True)
         p.terminate();p.wait(timeout=10)
-        p,_=run(db,urlparse(origin).port)
         for page in [A,B]:
-            page.reload()
-            open_match(page,match)
+            expect(page.locator('#connection')).to_contain_text('Reconectando')
+        subprocess.run(['node',str(maintenance),'restore',backup,restored],check=True,capture_output=True,text=True)
+        p,_=run(restored,urlparse(origin).port)
+        for page in [A,B]:
+            expect(page.locator('#connection')).to_have_text('Avisos de partida conectados',timeout=20000)
+        assert 'Primer golpe' not in A.locator('#ancients-hand').inner_text()
+        assert 'Primer golpe' in B.locator('#ancients-hand').inner_text()
         expect(B.locator('#ancients-accept-battle-back')).to_be_enabled()
         B.locator('#ancients-accept-battle-back').click()
         expect(B.locator('#ancients-declare-physical')).to_be_enabled()
@@ -79,6 +91,6 @@ with tempfile.TemporaryDirectory() as d,sync_playwright() as pw:
         expect(A.locator('#ancients-final-title')).to_contain_text(re.compile('derrota',re.I))
         expect(B.locator('#ancients-final-title')).to_contain_text(re.compile('victoria',re.I))
         browser.close()
-        print('PASS: complete synthetic match, two Chromium sessions, First Strike, restart, privacy and agreed victory.')
+        print('PASS: complete synthetic match, two Chromium sessions, First Strike, automatic reconnection after verified SQLite restore without reload, privacy and agreed victory.')
     finally:
         p.terminate();p.wait(timeout=10)
