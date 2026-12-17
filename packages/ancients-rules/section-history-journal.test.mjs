@@ -1806,9 +1806,13 @@ test('V28 Rally: deterministic roll, allocation by face, capacity, orders and re
   if(played.diceLab.rallyFaces.every(f=>['LIGHT','LEADER'].includes(f)))break;
  }
  assert.ok(played.diceLab.rallyFaces.every(f=>['LIGHT','LEADER'].includes(f)));
- const options=project(played,'A').selectionCard.rallyOptions;
+ const selection=project(played,'A').selectionCard,options=selection.rallyOptions;
+ assert.equal(project(played,'B').selectionCard,undefined);
+ assert.deepEqual(selection.rallyCapacity,{a1:2,a2:1});
  assert.equal(options.length,2);assert.ok(options.every(o=>o.unitIds.includes('a1')&&!o.unitIds.includes('a3')));
  const command=allocations=>cmd('ASSIGN_SECTION_RALLY_LAB',1,{allocations});
+ assert.equal(selection.suggestedAllocations.length,2);
+ assert.ok(apply(played,command(selection.suggestedAllocations)).accepted);
  assert.equal(apply(played,cmd('ASSIGN_SECTION_ORDERS',1,{unitIds:['a1'],leaderIds:[]})).code,'RALLY_ASSIGNMENT_REQUIRED');
  assert.equal(apply(played,command([{dieIndex:0,unitId:'a1'},{dieIndex:0,unitId:'a1'}])).code,'INVALID_RALLY_ALLOCATION');
  assert.equal(apply(played,command([{dieIndex:0,unitId:'a3'}])).code,'INVALID_RALLY_ALLOCATION');
@@ -1816,6 +1820,14 @@ test('V28 Rally: deterministic roll, allocation by face, capacity, orders and re
  assert.equal(result.accepted,true,result.code);assert.equal(result.nextState.diceLab.blocks.a1,4);
  assert.deepEqual(project(result.nextState,'A').orderedUnitIds,['a1']);
  assert.equal(result.nextState.diceLab.rallyFaces,null);assert.deepEqual(replay(initial,[play,assign]),result.nextState);
+ // A wildcard must not consume the only slot available to a later colour die.
+ const limited=structuredClone(initial);limited.diceLab.blocks.a1=3;
+ limited.diceLab.key=(27).toString(16).padStart(64,'0');
+ const state=apply(limited,play).nextState;
+ assert.deepEqual(state.diceLab.rallyFaces,['LEADER','LIGHT']);
+ const proposal=project(state,'A').selectionCard.suggestedAllocations;
+ assert.deepEqual(proposal,[{dieIndex:1,unitId:'a1'},{dieIndex:0,unitId:'a2'}]);
+ assert.ok(apply(state,command(proposal)).accepted);
  const fallback=tacticalCardSetup('RALLY',true);fallback.enableMoveFireMoveLab=true;fallback.enableRallyLab=true;
  const {ordered}=rangedLabReady(fallback);assert.equal(ordered.orderSnapshot.pieces[0].id,'a1');
 });

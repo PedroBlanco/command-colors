@@ -290,3 +290,11 @@ El historial permite consultar las acciones anteriores y posteriores y volver a 
 Se completó una partida de motor por cada uno de los 15 archivos privados desde su despliegue original. Se conservaron terreno, efectivos, reglas y objetivos. Para reproducir las secuencias se priorizaron las cartas de sección en el reparto y se declararon tiradas físicas controladas. Las partidas sumaron 2.981 comandos. El estado reconstruido coincidió con el final en todos los casos, ambos jugadores vieron el mismo resultado y el motor rechazó continuar tras la victoria. La lectura paginada de los eventos reconstruidos cubrió 60 páginas sin pérdidas ni duplicados.
 
 La prueba comprueba que existe un recorrido hasta la victoria con esas decisiones. Quedan fuera el equilibrio con azar natural, otras combinaciones de cartas, el cotejo reglamentario y la ejecución de las 15 partidas completas a través de dos navegadores. Las pruebas HTTP con SQLite e interfaz simulada usan partidas sintéticas.
+
+### V77 — Reparto aleatorio, dados digitales y ayuda para Reagrupar
+
+El jugador activo dispone de un selector por dado y puede pulsar «Proponer reparto». El cálculo asigna primero los dados de color y después los comodines de líder, sin superar los bloques que faltan a cada unidad. El jugador puede modificar la selección. La interfaz avisa si todavía queda un dado aprovechable o si se supera la capacidad de una unidad. Solo «Asignar órdenes» envía la decisión. El servidor conserva la validación original.
+
+Se completó una partida de motor por cada uno de los 15 despliegues originales, con barajado normal y dados digitales. El controlador de pruebas enviaba una asignación vacía en Reagrupar. El motor la rechazó en Ticinus, Trasimeno y Zama porque había bloques recuperables. Se conservó el estado inicial de cada partida y se repitieron las secuencias con el reparto sugerido.
+
+Las 15 partidas sumaron 531 turnos iniciados, 7.462 acciones y 879 tiradas digitales de combate. Se jugaron 29 tipos de carta. El diario reprodujo el estado final y ambos jugadores recibieron el mismo resultado. El controlador aplicó decisiones simplificadas, entre ellas declinar los contraataques y el primer golpe. Jugar una carta no acredita todas sus variantes. La interfaz se comprobó con un navegador simulado.

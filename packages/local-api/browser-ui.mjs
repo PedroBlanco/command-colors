@@ -484,13 +484,72 @@ function toggleAncientsOrderHex(state,cell){
   option.selected=!option.selected;
   return true;
 }
+let rallyScope=null;
+const rallyInputs=new Map();
+function rallyAllocations(){
+  return [...rallyInputs].filter(([,select])=>select.value).map(([dieIndex,select])=>({dieIndex,unitId:select.value}));
+}
+function updateRallyHint(){
+  const selection=cached?.selectionCard;
+  if(!selection?.rallyOptions)return;
+  const remaining={...selection.rallyCapacity},allocations=rallyAllocations();
+  let issue='';
+  for(const {unitId} of allocations){
+    if(--remaining[unitId]<0)issue='Demasiados bloques para '+unitId+'. Cambia el reparto.';
+  }
+  const unused=selection.rallyOptions.find(o=>!rallyInputs.get(o.dieIndex)?.value&&o.unitIds.some(id=>remaining[id]>0));
+  if(!issue&&unused)issue='Asigna el dado '+(unused.dieIndex+1)+'.';
+  el('ancients-order').disabled=!!issue;
+  el('ancients-order-hint').textContent=issue||(allocations.length?
+    'Bloques que se recuperarán al confirmar: '+allocations.length+'.':'Ningún dado permite recuperar bloques. Confirma para continuar.');
+}
+function renderRally(state){
+  const selection=state?.selectionCard;
+  const scope=selection?.rallyOptions?[state.matchId,state.you,state.revision].join(':'):null;
+  el('ancients-normal-orders').hidden=!!scope;
+  el('ancients-rally').hidden=!scope;
+  if(scope!==rallyScope){
+    rallyScope=scope;
+    rallyInputs.clear();
+    const group=el('ancients-rally-dice');
+    group.replaceChildren();
+    if(!scope)return;
+    for(const die of selection.rallyOptions){
+      const label=document.createElement('label'),select=document.createElement('select');
+      label.textContent='Dado '+(die.dieIndex+1)+' · '+ancientsDieFaces[die.face][1]+' ';
+      const blank=document.createElement('option');
+      blank.value='';blank.textContent=die.unitIds.length?'Sin asignar':'Sin unidad elegible';
+      select.appendChild(blank);
+      for(const id of die.unitIds){
+        const unit=state.board.find(u=>u.id===id),option=document.createElement('option');
+        option.value=id;
+        option.textContent=id+' ('+(unit.col+1)+','+(unit.row+1)+') · bloques que faltan: '+selection.rallyCapacity[id];
+        select.appendChild(option);
+      }
+      select.disabled=!die.unitIds.length;
+      select.addEventListener('change',updateRallyHint);
+      rallyInputs.set(die.dieIndex,select);
+      label.appendChild(select);group.appendChild(label);
+    }
+    el('ancients-rally-suggest').disabled=!selection.suggestedAllocations.length;
+  }
+  if(scope)updateRallyHint();
+}
+el('ancients-rally-suggest').addEventListener('click',()=>{
+  if(!rallyScope)return;
+  const suggested=new Map(cached.selectionCard.suggestedAllocations.map(a=>[a.dieIndex,a.unitId]));
+  for(const [index,select] of rallyInputs)select.value=suggested.get(index)??'';
+  updateRallyHint();
+});
 function renderAncientsOrderSummary(state){
   const active=state?.status==='LAB_ONLY'&&state.turn===state.you&&state.phase==='ASSIGN_ORDERS'&&!state.historyLimitReached&&!state.diceLab?.victory?.winner;
   const hint=el('ancients-order-hint'),selection=state?.selectionCard;
-  if(!active){hint.textContent='';return;}
+  renderRally(active&&!state.cardDicePhysical?state:null);
+  if(!active||state.cardDicePhysical){hint.textContent='';return;}
+  if(selection?.rallyOptions)return;
   const count=Array.from(el('ancients-units').selectedOptions??[]).length+Array.from(el('ancients-leader-orders').selectedOptions??[]).length;
   hint.textContent='Órdenes seleccionadas: '+count+(Number.isSafeInteger(selection?.maximumOrders)?' / '+selection.maximumOrders:'')+'. '+
-    (selection?.rallyOptions?'Asigna cada dado en el selector de unidades.':selection?.allRequired?'Todas las unidades indicadas son obligatorias.':selection?'Toca una pieza resaltada para seleccionarla o quitarla. Usa el selector de líderes para ordenar por separado un líder adjunto.':'Usa los selectores de unidades y líderes.')+
+    (selection?.allRequired?'Todas las unidades indicadas son obligatorias.':selection?'Toca una pieza resaltada para seleccionarla o quitarla. Usa el selector de líderes para ordenar por separado un líder adjunto.':'Usa los selectores de unidades y líderes.')+
     (Number.isSafeInteger(selection?.maximumOrders)&&count>selection.maximumOrders?' Has superado el máximo.':'')+
     ' El servidor valida la combinación al confirmar.';
 }
@@ -823,11 +882,11 @@ function renderAncients() {
   const selection=cached.selectionCard;
   const clash=(cached.effectiveCardInPlay??cached.cardInPlay)==='CLASH_OF_SHIELDS',darken=!!cached.diceLab?.darken,noMove=clash||darken;
   if(cached.cardInPlay)el('ancients-status').textContent+=' · '+ancientsCardName(cached.cardInPlay);
-  if(isTurn&&selection)el('ancients-status').textContent+=' · máximo '+selection.maximumOrders+' órdenes'+(selection.fallback?' (sin tropas de esa clase)':selection.family==='LEADERSHIP'?' (grupo contiguo desde un líder válido o una sola unidad; sin separar líderes adjuntos)':selection.connected?' (grupo de unidades contiguas)':'');
+  if(isTurn&&selection&&!selection.rallyOptions)el('ancients-status').textContent+=' · máximo '+selection.maximumOrders+' órdenes'+(selection.fallback?' (sin tropas de esa clase)':selection.family==='LEADERSHIP'?' (grupo contiguo desde un líder válido o una sola unidad; sin separar líderes adjuntos)':selection.connected?' (grupo de unidades contiguas)':'');
   if(cached.cardInPlay==='COUNTER_ATTACK')el('ancients-status').textContent+=' · Contraataque: '+ancientsCardName(cached.effectiveCardInPlay);
   if(darken)el('ancients-status').textContent+=' · Doble disparo: '+cached.diceLab.resolvedUnitIds.length+' unidades han disparado, '+cached.diceLab.darken.twice.length+' dos veces';
   if(mfm)el('ancients-status').textContent+=' · '+(secondMove?'Segundo movimiento':movementClosed?'Disparos':'Primer movimiento');
-  if(cached.diceLab?.rallyFaces)el('ancients-status').textContent+=' · Dados de reagrupación: '+cached.diceLab.rallyFaces.join(', ')+' · Selecciona una unidad por dado aplicable';
+  if(cached.diceLab?.rallyFaces)el('ancients-status').textContent+=' · Dados de reagrupación: '+cached.diceLab.rallyFaces.map(face=>ancientsDieFaces[face][1]).join(', ');
   if(cached.diceLab?.spartacusFaces)el('ancients-status').textContent+=' · Dados de Espartaco: '+cached.diceLab.spartacusFaces.join(', ')+' · Cada símbolo de unidad da una orden; cada líder es comodín';
   const cardSelect=el('ancients-card');
   const chosen=cardSelect.value;
@@ -846,16 +905,7 @@ function renderAncients() {
   const unitSelect=el('ancients-units');
   const selected=new Set(Array.from(unitSelect.selectedOptions??[],x=>x.value));
   unitSelect.replaceChildren();
-  if(selection?.rallyOptions){
-    for(const o of selection.rallyOptions){
-      for(const id of o.unitIds){
-        const unit=cached.board.find(u=>u.id===id);
-        const option=document.createElement('option');option.value=o.dieIndex+':'+id;
-        option.textContent=`Dado ${o.dieIndex+1} (${o.face}) → ${id} (${unit.blocksRemaining} bloques)`;
-        option.selected=selected.has(option.value);unitSelect.appendChild(option);
-      }
-    }
-  }else for(const unit of cached.board??[]){
+  if(!selection?.rallyOptions)for(const unit of cached.board??[]){
     if(unit.side!==cached.you||selection&&!selection.unitIds.includes(unit.id))continue;
     const option=document.createElement('option');
     option.value=unit.id;
@@ -876,7 +926,6 @@ function renderAncients() {
     option.selected=chosenLeaders.has(leader.id);
     leaderOrderSelect.appendChild(option);
   }
-  renderAncientsOrderSummary(cached);
   const orderedLeaders=new Set(cached.orderedLeaderIds??[]);
   const movedLeaders=new Set(cached.movedLeaderIds??[]);
   const availableLeaders=(cached.leaders??[]).filter(l=>l.side===cached.you&&
@@ -902,7 +951,8 @@ function renderAncients() {
   const locked=new Set(Array.isArray(cached.unitsLockedByLeader)?cached.unitsLockedByLeader:[]);
   const selectable=movementLocked||!isTurn||noMove?[]:(cached.board??[]).filter(u=>u.side===cached.you&&
     ordered.has(u.id)&&!moved.has(u.id)&&!locked.has(u.id)).map(u=>u.id);
-  el('ancients-order').disabled=!isTurn||cached.phase!=='ASSIGN_ORDERS';
+  el('ancients-order').disabled=!isTurn||cached.phase!=='ASSIGN_ORDERS'||!!cached.cardDicePhysical;
+  renderAncientsOrderSummary(cached);
   const reserve=cached.scenarioReserveOptions,rc=el('ancients-reserve-controls');
   if(rc){
     rc.hidden=!isTurn||!reserve;
@@ -1866,7 +1916,7 @@ action('ancients-play',()=>sendAncients('PLAY_SECTION_CARD',{
   cardInstanceId:el('ancients-card').value
 }));
 action('ancients-order',()=>cached?.selectionCard?.rallyOptions?sendAncients('ASSIGN_SECTION_RALLY_LAB',{
-  allocations:Array.from(el('ancients-units').selectedOptions??[],x=>{const [index,unitId]=x.value.split(':');return {dieIndex:Number(index),unitId};})
+  allocations:rallyAllocations()
 }):sendAncients('ASSIGN_SECTION_ORDERS',{
   unitIds:cached?.selectionCard?.allRequired?[...cached.selectionCard.unitIds]:Array.from(el('ancients-units').selectedOptions??[],x=>x.value),
   leaderIds:Array.from(el('ancients-leader-orders').selectedOptions??[],x=>x.value)

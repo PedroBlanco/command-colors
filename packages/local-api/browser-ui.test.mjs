@@ -76,7 +76,7 @@ async function withBrowser(run,{owner='alice'}={}) {
             state.labOrderedLeaderIds:[],
           movedLeaderIds:[...state.labMovedLeaderIds],
           unitsLockedByLeader:[],terrain:[],
-          ...(state.labPhase==='ASSIGN_ORDERS'&&state.labTurn==='A'?{selectionCard:{family:'ORDINARY_SECTION',section:'LEFT',maximumOrders:2,unitIds:['unitA'],leaderIds:['leaderA']}}:{}),
+          ...(state.labPhase==='ASSIGN_ORDERS'&&state.labTurn==='A'?{selectionCard:state.labSelection??{family:'ORDINARY_SECTION',section:'LEFT',maximumOrders:2,unitIds:['unitA'],leaderIds:['leaderA']}}:{}),
           ...(state.labHistoryLimit?{historyLimitReached:true}:{}),
           ...(state.labDice?{diceLab:state.labDice}:{}),
           ...(state.labPublicHistory?{publicHistory:state.labPublicHistory}:{}),
@@ -101,7 +101,7 @@ async function withBrowser(run,{owner='alice'}={}) {
         if(command.expectedRevision!==state.labRevision){status=409;response={code:'STALE_REVISION'}}
         else{
           const phases={PLAY_SECTION_CARD:'ASSIGN_ORDERS',
-            ASSIGN_SECTION_ORDERS:'LAB_RESOLUTION_PENDING',
+            ASSIGN_SECTION_ORDERS:'LAB_RESOLUTION_PENDING',ASSIGN_SECTION_RALLY_LAB:'LAB_RESOLUTION_PENDING',
             END_EXPERIMENTAL_TURN:'AWAIT_CARD',
             MOVE_SECTION_LEADER_PATH_V1:'LAB_RESOLUTION_PENDING',
             FINISH_SECTION_MOVEMENT_LAB:'LAB_RESOLUTION_PENDING',
@@ -925,3 +925,30 @@ test('temporary identity outage resumes a pending decision only for the same pla
    else assert.equal(ctx.feeds.at(-1).closed,false);
  });
 });
+
+test('Rally suggestions remain editable, enforce capacity and only send confirmed dice',()=>withBrowser(async ctx=>{
+ const el=ctx.element;
+ await el('login-form').dispatch('submit');
+ Object.assign(ctx.state,{lobby:'READY',lab:true,labPhase:'ASSIGN_ORDERS',labRevision:4,
+   labSelection:{family:'RALLY',maximumOrders:2,unitIds:['unitA'],leaderIds:[],rallyCapacity:{unitA:1},
+     rallyOptions:[{dieIndex:0,face:'LEADER',unitIds:['unitA']},{dieIndex:1,face:'LIGHT',unitIds:['unitA']}],
+     suggestedAllocations:[{dieIndex:1,unitId:'unitA'}]}});
+ await el('create').dispatch('click');
+ const [wild,light]=el('ancients-rally-dice').children.map(label=>label.children[0]);
+ assert.equal(el('ancients-order').disabled,true);
+ const count=ctx.requests.length;
+ await el('ancients-rally-suggest').dispatch('click');
+ assert.equal(ctx.requests.length,count);
+ assert.equal(light.value,'unitA');
+ assert.equal(el('ancients-order').disabled,false);
+ wild.value='unitA';await wild.dispatch('change');
+ assert.equal(el('ancients-order').disabled,true);
+ assert.match(el('ancients-order-hint').textContent,/Demasiados bloques/);
+ light.value='';await light.dispatch('change');
+ await el('ancients-refresh').dispatch('click');
+ assert.equal(el('ancients-order').disabled,false);
+ await el('ancients-order').dispatch('click');
+ const sent=ctx.requests.find(r=>r.path.endsWith('/ancients-lab/commands'));
+ assert.deepEqual(JSON.parse(sent.body).allocations,[{dieIndex:0,unitId:'unitA'}]);
+ assert.equal(el('ancients-rally-dice').children.length,0);
+}));

@@ -1673,6 +1673,20 @@ function canReviseSectionOrders(state,side){
 function projectedOrderSelection(state,side){
   if(state.turn!==side||state.phase!=='ASSIGN_ORDERS'||state.cardDicePhysical)return null;
   const special=currentSelectionCard(state,side);
+  if(special?.rallyOptions){
+    // Colour dice compete only within their colour. Spend wildcards last.
+    const rallyCapacity=Object.fromEntries(special.unitIds.map(id=>[id,
+      BASE_UNIT_STARTING_BLOCKS[state.footLab.unitTypes[id]]-state.diceLab.blocks[id]]));
+    const remaining={...rallyCapacity},suggestedAllocations=[];
+    const dice=[...special.rallyOptions].sort((a,b)=>Number(a.face==='LEADER')-Number(b.face==='LEADER'));
+    for(const die of dice){
+      const unitId=die.unitIds.find(id=>remaining[id]>0);
+      if(!unitId)continue;
+      remaining[unitId]--;
+      suggestedAllocations.push({dieIndex:die.dieIndex,unitId});
+    }
+    return {...special,rallyCapacity,suggestedAllocations};
+  }
   if(special)return special;
   const rule=BASE_SECTION_CARD_LIMITS[effectiveSectionCard(state)];
   if(!rule)return null;
