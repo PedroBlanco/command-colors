@@ -102,8 +102,30 @@ def main(args):
             assert read.value.status in (403,404)
             expect(c.locator('#ancients-controls')).not_to_be_visible()
             assert not c.locator('#ancients-hand button').count()
+            expand(b,'state-details')
+            expect(b.locator('#connection')).to_have_text('Avisos de partida conectados')
+            with b.expect_request_finished(lambda r:r.url.endswith('/ancients-lab/updates'),timeout=20000):
+                revoked=json.loads(run('node','scripts/sqlite-maintenance.mjs','account-revoke',db,'bob'))
+                assert revoked['revokedSessions']==1
+            expand(b,'match-details')
+            b.locator('#refresh').click()
+            expect(b.locator('#current')).to_have_text('Sin sesión')
+            expect(b.locator('#ancients-controls')).not_to_be_visible()
+            assert not b.locator('#ancients-hand button').count()
+            expect(a.locator('#ancients-controls')).to_be_visible()
+            # One disposable fixture, ordinary unsuccessful sign-ins, no real accounts.
+            results=a.evaluate('''async () => {
+                const statuses=[];
+                for(let i=0;i<13;i++) {
+                    const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json','X-CCW-Request':'1'},
+                        body:JSON.stringify({handle:'observer',password:'invalid-fixture'})});
+                    statuses.push(r.status);
+                }
+                return statuses;
+            }''')
+            assert 401 in results and results[-1]==429
             browser.close()
-            print('PASS: direct local TLS, secure cookies, official catalog, invitation and participant privacy.')
+            print('PASS: TLS, invitation, participant privacy, operator revocation and bounded sign-ins.')
         finally:
             server.terminate()
             server.wait(timeout=10)

@@ -85,3 +85,21 @@ navegador de prueba a la clave recién generada. No subir certificados, bases
 ni escenarios. La compatibilidad con un proxy, red privada y controles de
 entrada reales se debe verificar antes de abrir acceso externo. El límite
 global de flujos local no sustituye los límites y la supervisión operativa.
+
+### V86 — Límites y revocación en el ensayo TLS
+
+El listener local comparte un presupuesto inicial de 12 intentos de inicio de sesión,
+repuesto a razón de una entrada cada cinco segundos, y tramita como máximo
+dos a la vez. Al superar el límite devuelve 429. No se asigna un contador
+a un nombre enviado por el cliente: no se almacenan credenciales ni se
+usa cabecera de proxy para calcular el presupuesto. Hay límites de tiempo
+para recibir cabeceras y petición. Son límites para el ensayo local, no una
+política de rate limiting para Internet ni protección ante saturación del
+proxy.
+
+La revocación por el operador usa `sqlite-maintenance.mjs account-revoke`:
+invalida las sesiones abiertas de esa cuenta, no desactiva la cuenta. Para
+retirar acceso de forma duradera, cortar también el acceso por red y
+gestionar la cuenta conforme a la política de admisión del piloto. Las
+copias anteriores pueden contener sesiones válidas en el momento de la
+copia: volver a aplicar revocaciones antes de reabrir el piloto restaurado.

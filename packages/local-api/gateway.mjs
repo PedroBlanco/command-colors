@@ -11,6 +11,7 @@ import {startRevisionStream,startAncientsLabRevisionStream} from './revision-str
 import {createAncientsScenarioCatalog} from '../ancients-rules/scenario-catalog.mjs';
 import {ANCIENTS_LAB_COMMAND_FIELDS} from '../ancients-rules/section-command-fields.mjs';
 import {publicReadError,matchesPublicActor,publicMutationReply} from './public-response-policy.mjs';
+import {createPilotLoginBudget} from './pilot-limits.mjs';
 
 const MAX_BODY = 8192;
 const MATCH_UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -126,6 +127,7 @@ function buildAccessGateway({identity, invitations, getStore, browser = null,
   if(pilotTls&&!pilotScenarios.length)throw new TypeError('PILOT_OFFICIAL_CATALOG_REQUIRED');
   const pilotIds=new Set(pilotScenarios?.map(s=>s.id));
   let revisionStreams = 0;
+  const reserveLogin=pilotTls?createPilotLoginBudget():null;
   const handler=async (req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://localhost');
@@ -158,8 +160,14 @@ function buildAccessGateway({identity, invitations, getStore, browser = null,
       }
       if (req.method === 'GET' && route === '/health') return reply(res, 200, {ok: true});
       if (req.method === 'POST' && route === '/api/session') {
-        const body = await jsonRequest(req);
-        const result = await identity.logIn({handle: body.handle, password: body.password});
+        const releaseLogin=reserveLogin?.();
+        if(reserveLogin&&!releaseLogin)
+          return reply(res,429,{code:'PILOT_LOGIN_BUSY'},{'retry-after':'5','connection':'close'});
+        let result;
+        try {
+          const body = await jsonRequest(req);
+          result = await identity.logIn({handle: body.handle, password: body.password});
+        } finally {releaseLogin?.();}
         if (!result?.ok) return reply(res, 401, {code: 'INVALID_CREDENTIALS'});
         if (config) {
           const existing = cookieSession(req.headers.cookie,config);
@@ -403,5 +411,7 @@ function buildAccessGateway({identity, invitations, getStore, browser = null,
       return reply(res, 503, {code: 'SERVICE_UNAVAILABLE'});
     }
   };
-  return pilotTls?createTlsServer(pilotTls,handler):createServer(handler);
+  if(!pilotTls)return createServer(handler);
+  return createTlsServer({...pilotTls,headersTimeout:8000,requestTimeout:12000,
+    connectionsCheckingInterval:1000,keepAliveTimeout:5000},handler);
 }
