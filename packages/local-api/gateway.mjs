@@ -3,6 +3,7 @@
  * Browser mode is for loopback testing. This is not ready for Internet deployment.
  */
 import {createServer} from 'node:http';
+import {createServer as createTlsServer} from 'node:https';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {browserConfig, cookieSession, sessionCookie, allowedBrowserRequest, validBrowserMutation} from './browser-session.mjs';
@@ -95,28 +96,49 @@ function domainReply(result, successStatus = 200) {
  * production transport would require HTTPS and a separate full security review.
  * Legacy bearer mode (browser omitted) is retained only for earlier laboratory tests.
  */
-export function createAccessGateway({identity, invitations, getStore, browser = null,
-  revisionPollMs = 1000, ancientsBrowserLab = false, ancientsScenarioCatalog = createAncientsScenarioCatalog()} = {}) {
+export function createAccessGateway(options) {
+  return buildAccessGateway(options);
+}
+
+/** An explicit, direct TLS candidate. The listener remains private, not a VPS entrypoint. */
+export function createAncientsPilotGateway(options, {cert,key} = {}) {
+  if(!cert||!key)throw new TypeError('PILOT_TLS_REQUIRED');
+  return buildAccessGateway(options,{cert,key,minVersion:'TLSv1.2'});
+}
+
+function buildAccessGateway({identity, invitations, getStore, browser = null,
+  revisionPollMs = 1000, ancientsBrowserLab = false, ancientsScenarioCatalog = createAncientsScenarioCatalog()} = {}, pilotTls = null) {
   if (!identity || !invitations || typeof getStore !== 'function') throw new TypeError('Servicios requeridos');
   if (!Number.isSafeInteger(revisionPollMs) || revisionPollMs < 20) throw new TypeError('INVALID_POLL_INTERVAL');
   const config = browser === null ? null : browserConfig(browser);
   if(typeof ancientsBrowserLab!=='boolean'||
      (ancientsBrowserLab&&!config?.insecureLoopback))
     throw new TypeError('ANCIENTS_LAB_LOOPBACK_ONLY');
-  if(ancientsBrowserLab&&(typeof ancientsScenarioCatalog?.list!=='function'||typeof ancientsScenarioCatalog?.setup!=='function'))
+  if(pilotTls&&(ancientsBrowserLab||!config||config.insecureLoopback||
+     new URL(config.origin).hostname!=='127.0.0.1'))
+    throw new TypeError('PILOT_DIRECT_LOOPBACK_TLS_ONLY');
+  const ancientsEnabled=ancientsBrowserLab||!!pilotTls;
+  if(ancientsEnabled&&(typeof ancientsScenarioCatalog?.list!=='function'||typeof ancientsScenarioCatalog?.setup!=='function'))
     throw new TypeError('INVALID_ANCIENTS_SCENARIO_CATALOG');
+  const pilotScenarios=pilotTls
+    ?ancientsScenarioCatalog.list().filter(s=>s.provenance?.kind==='OFFICIAL')
+    :null;
+  if(pilotTls&&!pilotScenarios.length)throw new TypeError('PILOT_OFFICIAL_CATALOG_REQUIRED');
+  const pilotIds=new Set(pilotScenarios?.map(s=>s.id));
   let revisionStreams = 0;
-  return createServer(async (req, res) => {
+  const handler=async (req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://localhost');
       const route = url.pathname;
+      if(pilotTls&&(!req.socket?.encrypted||req.socket.remoteAddress!=='127.0.0.1'))
+        return reply(res,403,{code:'PILOT_DIRECT_LOOPBACK_TLS_ONLY'});
       if (config && !allowedBrowserRequest(req, config)) return reply(res, 403, {code:'LOOPBACK_ONLY'});
       if (config && ['POST','PUT','PATCH','DELETE'].includes(req.method) && !validBrowserMutation(req, config)) {
         return reply(res, 403, {code:'ORIGIN_REJECTED'});
       }
       let before=null;
       if(url.search){
-        const history=ancientsBrowserLab&&/^\/api\/matches\/[0-9a-fA-F-]{36}\/ancients-lab\/history$/.test(route);
+        const history=ancientsEnabled&&/^\/api\/matches\/[0-9a-fA-F-]{36}\/ancients-lab\/history$/.test(route);
         if(req.method!=='GET'||(!history&&route!=='/api/matches'))
           return reply(res,400,{code:'QUERY_NOT_SUPPORTED'});
         before=url.searchParams.get('before');
@@ -191,6 +213,8 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
       const matchRoute = /^\/api\/matches\/([0-9a-fA-F-]{36})(?:\/(invitations|commands|events|updates|deck\/initialize|ancients-lab(?:\/(?:initialize|commands|updates|history))?))?$/.exec(route);
       if (!matchRoute) return reply(res, 404, {code: 'NOT_FOUND'});
       const [, matchId, resource] = matchRoute;
+      if(pilotTls&&['commands','events','deck/initialize'].includes(resource))
+        return reply(res,404,{code:'NOT_FOUND'});
       const lobby = invitations.getMatch({sessionToken: token, matchId});
       if (!lobby?.ok) return reply(res, ...Object.values(domainReply(lobby)));
       const actor = lobby.players.find(p => p.handle === current.handle)?.side;
@@ -206,7 +230,7 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
         if (readError) return reply(res, readError.status, {code:readError.code});
         if (!matchesPublicActor(state,matchId,actor)) return reply(res, 503, {code: 'SERVICE_UNAVAILABLE'});
         return reply(res, 200, {matchId, status: lobby.status, players: lobby.players, state,
-          ...(ancientsBrowserLab&&actor==='A'&&state.revision===0&&!state.phase?{ancientsScenarios:ancientsScenarioCatalog.list()}: {})});
+          ...(ancientsEnabled&&actor==='A'&&state.revision===0&&!state.phase?{ancientsScenarios:pilotScenarios??ancientsScenarioCatalog.list()}: {})});
       }
       if (req.method === 'POST' && resource === 'invitations') {
         const body = await jsonRequest(req);
@@ -248,9 +272,10 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
         return reply(res,...publicMutationReply(result,matchId,actor));
       }
       if (lobby.status !== 'READY') return reply(res, 409, {code: 'MATCH_NOT_READY'});
-      if (ancientsBrowserLab && resource?.startsWith('ancients-lab')) {
+      if (ancientsEnabled && resource?.startsWith('ancients-lab')) {
         const store=await getStore(matchId);
         // Every read and write rechecks live membership via the SQLite store.
+        const pilotViewAllowed=view=>!pilotTls||pilotIds.has(view?.scenario?.id);
         if (req.method==='GET' && (resource==='ancients-lab'||resource==='ancients-lab/history')) {
           const historyOnly=resource==='ancients-lab/history';
           if(historyOnly&&!before)return reply(res,400,{code:'INVALID_HISTORY_CURSOR'});
@@ -261,6 +286,7 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
             return reply(res,result.status,{code:result.code});
           if(result.view?.matchId!==matchId||result.view.status!=='LAB_ONLY'||result.view.you!==actor)
             return reply(res,503,{code:'SERVICE_UNAVAILABLE'});
+          if(!pilotViewAllowed(result.view))return reply(res,404,{code:'NOT_FOUND'});
           if(historyOnly)return reply(res,200,{matchId,publicHistory:result.view.publicHistory});
           return reply(res,200,{matchId,status:lobby.status,
             players:lobby.players,state:result.view});
@@ -274,6 +300,7 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
           if(result.view?.matchId!==matchId||
              result.view.status!=='LAB_ONLY'||result.view.you!==actor)
             return reply(res,503,{code:'SERVICE_UNAVAILABLE'});
+          if(!pilotViewAllowed(result.view))return reply(res,404,{code:'NOT_FOUND'});
           if(res.destroyed||res.writableEnded)return;
           if(revisionStreams>=MAX_REVISION_STREAMS)
             return reply(res,429,{code:'TOO_MANY_STREAMS'});
@@ -288,6 +315,8 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
         if (req.method==='POST' && resource==='ancients-lab/initialize') {
           const body=await jsonRequest(req);
           if(Object.keys(body).length!==0&&!(Object.keys(body).length===1&&Object.hasOwn(body,'scenarioId')&&typeof body.scenarioId==='string'))return reply(res,400,{code:'INVALID_SETUP'});
+          if(pilotTls&&!pilotIds.has(body.scenarioId))
+            return reply(res,400,{code:'PILOT_EXPLICIT_SCENARIO_REQUIRED'});
           const trustedSetup=ancientsScenarioCatalog.setup(body.scenarioId);
           if(!trustedSetup)return reply(res,400,{code:'UNKNOWN_SECTION_SCENARIO'});
           if(typeof store.initializeExperimentalSectionHistory!=='function')
@@ -298,7 +327,18 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
           return reply(res,result.status,{code:result.code});
         }
         if(req.method==='POST' && resource==='ancients-lab/commands'){
+          if(pilotTls){
+            if(typeof store.viewExperimentalSectionHistory!=='function')
+              return reply(res,404,{code:'NOT_FOUND'});
+            const allowed=store.viewExperimentalSectionHistory({sessionToken:token});
+            if(allowed.status!==200)return reply(res,allowed.status,{code:allowed.code});
+            if(allowed.view?.matchId!==matchId||allowed.view.you!==actor||
+               !pilotViewAllowed(allowed.view))
+              return reply(res,404,{code:'NOT_FOUND'});
+          }
           const body=await jsonRequest(req);
+          if(pilotTls&&body.type==='ARCHIVE_SECTION_RANGED_LAB')
+            return reply(res,404,{code:'NOT_FOUND'});
           const fields=typeof body.type==='string'&&Object.hasOwn(ANCIENTS_LAB_COMMAND_FIELDS,body.type)
             ? ANCIENTS_LAB_COMMAND_FIELDS[body.type]:null;
           if(!fields)return reply(res,400,{code:'INVALID_SECTION_LAB_COMMAND'});
@@ -362,5 +402,6 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
       if (Number.isInteger(error.httpStatus)) return reply(res, error.httpStatus, {code: error.message});
       return reply(res, 503, {code: 'SERVICE_UNAVAILABLE'});
     }
-  });
+  };
+  return pilotTls?createTlsServer(pilotTls,handler):createServer(handler);
 }

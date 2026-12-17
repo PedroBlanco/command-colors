@@ -66,3 +66,22 @@ La propuesta para admisión remota es una entrada explícita y cerrada por defec
 con su propio conjunto mínimo de rutas, sin cuentas de demostración ni atajos.
 Debe verificarse en un entorno privado antes de cambiar la puerta actual.
 No basta con cambiar el host o poner un proxy delante del modo de laboratorio.
+
+## V85 — Ensayo de preparación con HTTPS local
+
+`scripts/ancients-pilot-local.mjs` abre únicamente `127.0.0.1` con TLS
+directo. Requiere un SQLite ya inicializado, cuentas aprovisionadas por el
+operador, certificado y clave, y el lote privado validado de 15 escenarios.
+No crea cuentas de demostración ni usa cookies de laboratorio. No se ofrece
+ningún escenario de demostración; en el modo HTTPS se deniegan el mazo y los
+comandos genéricos, y no se permiten partidas cargadas de escenarios ajenos al
+catálogo oficial autorizado. Los comandos de juego siguen usando el diario y
+sus controles de sesión, pertenencia y revisión.
+
+Ensayo reproducible: `python scripts/e2e/pilot-tls-browser.py ESCENARIOS ID
+[--chromium EJECUTABLE]`. Requiere Python con Playwright, Chromium y OpenSSL;
+crea certificados y cuentas ficticias efímeros y limita la confianza del
+navegador de prueba a la clave recién generada. No subir certificados, bases
+ni escenarios. La compatibilidad con un proxy, red privada y controles de
+entrada reales se debe verificar antes de abrir acceso externo. El límite
+global de flujos local no sustituye los límites y la supervisión operativa.
