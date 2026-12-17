@@ -901,6 +901,12 @@ test('HTTP: agreed physical close combat, battle back victory and durable retry'
  assert.equal(finalB.diceLab.banners.B,1);assert.equal(finalB.board.some(p=>p.id==='a1'),false);
  assert.equal(finalB.board.some(p=>p.id==='a2'),true);assert.equal(finalB.combatLab.plan,null);
  assert.equal(finalB.diceLab.last.attackKind,'BATTLE_BACK');
+ const page=await request('B','/history?before=4');
+ assert.equal(page.status,200);
+ assert.deepEqual(page.body,{matchId:finalB.matchId,publicHistory:{total:revision,firstSequence:1,items:finalB.publicHistory.items.slice(0,3)}});
+ assert.equal((await request('C','/history?before=4')).status,404);
+ for(const query of ['','?before=0','?before=3&before=4','?before=3&actor=A','?before=9007199254740992'])
+   assert.equal((await request('A','/history'+query)).status,400);
  assert.equal(finalA.publicHistory.total,revision);assert.deepEqual(finalA.publicHistory,finalB.publicHistory);
  assert.ok(finalA.publicHistory.items.some(e=>e.title==='Combate cuerpo a cuerpo preparado'&&e.details.includes('Atacante: a1')));
  assert.ok(finalA.publicHistory.items.some(e=>e.title==='Contraataque preparado'&&e.details.includes('Atacante: b1')));

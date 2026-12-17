@@ -136,14 +136,14 @@ export function createSqliteAncientsSectionBridge({db,matchId,getRow,atomic}={})
     rememberVerifiedPrefix(db,entry);
     return {persisted,journal,snapshot,storedEvents};
   }
-  function projectVerifiedView(row,actor,snapshot,storedEvents){
+  function projectVerifiedView(row,actor,snapshot,storedEvents,before){
     return Object.freeze({matchId,rowRevision:row.game_revision,
       status:'LAB_ONLY',...projectSectionHistoryLab(snapshot,actor),
-      publicHistory:projectPublicSectionHistory(storedEvents)});
+      publicHistory:projectPublicSectionHistory(storedEvents,before)});
   }
-  function safeView(row,actor){
+  function safeView(row,actor,before){
     const {snapshot,storedEvents}=verify(row);
-    return projectVerifiedView(row,actor,snapshot,storedEvents);
+    return projectVerifiedView(row,actor,snapshot,storedEvents,before);
   }
   /** Explicit TEST-ONLY server setup. Never accept browser-supplied setup. */
   function initialize(actor,setup,authorizeInTransaction=()=>true){
@@ -171,9 +171,9 @@ export function createSqliteAncientsSectionBridge({db,matchId,getRow,atomic}={})
         view:safeView(updated,actor),cardPlayAuthorized:false,attackAuthorized:false});
     });
   }
-  function view(actor){
+  function view(actor,before){
     if(!['A','B'].includes(actor))return null;
-    return safeView(resultRow(),actor);
+    return safeView(resultRow(),actor,before);
   }
   function dispatch(request={},authorizeInTransaction=()=>true){
     if(!record(request)||!['A','B'].includes(request.actor))return denied(403,'FORBIDDEN');

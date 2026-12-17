@@ -403,7 +403,8 @@ export function openSqliteComposition({file, clock = Date.now, existingOnly = fa
       },
       /** Private experimental projection bound to the live participant session. */
       viewExperimentalSectionHistory(request = {}) {
-        if (!plainLabRequest(request) || Object.keys(request).some(k => k !== 'sessionToken'))
+        if (!plainLabRequest(request) || Object.keys(request).some(k => !['sessionToken','before'].includes(k)) ||
+            (Object.hasOwn(request,'before') && (!Number.isSafeInteger(request.before) || request.before<1)))
           return {status:400,code:'INVALID_SECTION_LAB_REQUEST'};
         // Keep the session, membership and private projection on one WAL
         // snapshot. Revocation before the snapshot's first read is rejected.
@@ -412,7 +413,7 @@ export function openSqliteComposition({file, clock = Date.now, existingOnly = fa
           if (identity.error) return identity.error;
           if (!hasExperimentalSectionHistory(rowOrThrow()))
             return {status:409,code:'SECTION_LAB_NOT_INITIALIZED'};
-          return {status:200,code:'SECTION_LAB_VIEW',view:sectionHistory.view(identity.actor)};
+          return {status:200,code:'SECTION_LAB_VIEW',view:sectionHistory.view(identity.actor,request.before)};
         });
       },
       /**

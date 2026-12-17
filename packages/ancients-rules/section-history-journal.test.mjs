@@ -3209,7 +3209,14 @@ test('V51 public history is bounded, explicit, readable and does not expose priv
  ]).items;
  assert.deepEqual(prep.map(e=>e.title),['Disparo preparado','Combate cuerpo a cuerpo preparado','Primer golpe preparado','Contraataque preparado','Combate adicional preparado']);
  assert.ok(prep[0].details.includes('Atacante: A1'));
- const long=projectPublicSectionHistory(Array.from({length:SECTION_PUBLIC_HISTORY_LIMIT+10},(_,i)=>row(i+1,{kind:'SECTION_MOVEMENT_CLOSED_LAB',side:'A'})));
+ const pages=Array.from({length:SECTION_PUBLIC_HISTORY_LIMIT+10},(_,i)=>row(i+1,{kind:'SECTION_MOVEMENT_CLOSED_LAB',side:'A'}));
+ pages[9]=row(10,{kind:'SECTION_FOOT_PATH_APPLIED_LAB',side:'A',unitId:'A1'});
+ pages[10]=row(11,{kind:'SECTION_MOVEMENT_REOPENED_LAB',side:'A',revisedRevision:10});
+ const long=projectPublicSectionHistory(pages);
+ const older=projectPublicSectionHistory(pages,long.firstSequence);
+ assert.deepEqual([...older.items,...long.items].map(i=>i.sequence),pages.map(p=>p.sequence));
+ assert.ok(older.items.at(-1).details.some(x=>x.includes('ya no está vigente')));
+ assert.deepEqual(projectPublicSectionHistory(pages,1).items,[]);
  assert.equal(long.items.length,SECTION_PUBLIC_HISTORY_LIMIT);assert.equal(long.firstSequence,11);
  assert.equal(long.total,SECTION_PUBLIC_HISTORY_LIMIT+10);
  assert.throws(()=>projectPublicSectionHistory([{...rows[0],visibility:'private'}]),/INVALID_SECTION_PUBLIC_HISTORY/);

@@ -58,6 +58,9 @@ async function withBrowser(run,{owner='alice'}={}) {
       if(state.lab){status=409;response={code:'SECTION_LAB_NOT_AVAILABLE'}}
       else{state.lab=true;status=201;response={code:'SECTION_LAB_INITIALIZED'}}
     }
+    else if(path===`/api/matches/${MATCH}/ancients-lab/history?before=3` && state.login && state.lab){
+      response={matchId:MATCH,publicHistory:state.olderHistory};status=200;
+    }
     else if(path===`/api/matches/${MATCH}/ancients-lab` && state.login && state.lab){
       const own=state.labHand??[{instanceId:'card_left_A',definitionId:'ORDER_2_LEFT'}];
       response={matchId:MATCH,status:'READY',
@@ -769,6 +772,16 @@ test('browser: public Ancients history shows latest actions and clears on logout
  await ctx.element('ancients-refresh').dispatch('click');
  assert.equal(ctx.element('ancients-history').open,true);
  assert.equal(ctx.element('ancients-history-items').children[0],recent);
+ ctx.state.labRevision=62;
+ ctx.state.olderHistory={...ctx.state.labPublicHistory,total:62};
+ ctx.state.labPublicHistory={total:62,firstSequence:3,items:Array.from({length:60},(_,i)=>({sequence:i+3,side:'A',title:'Acción',details:[]}))};
+ await ctx.element('ancients-refresh').dispatch('click');
+ await ctx.element('history-older').dispatch('click');
+ assert.match(ctx.element('ancients-history-summary').textContent,/1–2 de 62/);
+ assert.equal(ctx.element('history-older').disabled,true);
+ await ctx.element('history-newer').dispatch('click');
+ assert.match(ctx.element('ancients-history-summary').textContent,/3–62 de 62/);
+ assert.equal(ctx.element('history-newer').disabled,true);
  await ctx.element('logout').dispatch('click');
  assert.equal(ctx.element('ancients-history').hidden,true);
  assert.equal(ctx.element('ancients-history').open,false);

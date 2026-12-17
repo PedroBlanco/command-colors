@@ -221,7 +221,10 @@ Puedes usar también Tabulador y Entrar. Las unidades propias sin mover aparecen
 </div>
 <p id="ancients-activity-summary" role="status" aria-live="polite"></p>
 <details id="ancients-history" hidden><summary>Historial de partida</summary>
-<p id="ancients-history-summary"></p><ol id="ancients-history-items" aria-label="Acciones públicas, de la más reciente a la más antigua"></ol>
+<p id="ancients-history-summary" aria-live="polite"></p>
+<button type="button" id="history-older" disabled>Acciones anteriores</button>
+<button type="button" id="history-newer" disabled>Acciones posteriores</button>
+<button type="button" id="history-latest" disabled>Volver a las últimas</button><ol id="ancients-history-items" aria-label="Acciones públicas, de la más reciente a la más antigua"></ol>
 </details>
 <p id="ancients-activity-legend" hidden><strong>O</strong> orden recibida · <strong>M</strong> movimiento registrado en la fase · <strong>C</strong> combate consumido · <strong>C2</strong> doble disparo completado. Las marcas se combinan; el contorno señala las acciones candidatas, no una autorización.</p>
 <p id="ancients-route-status" role="status" aria-live="polite">Selecciona una unidad ordenada.</p>

@@ -116,10 +116,11 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
       }
       let before=null;
       if(url.search){
-        if(req.method!=='GET'||route!=='/api/matches')
+        const history=ancientsBrowserLab&&/^\/api\/matches\/[0-9a-fA-F-]{36}\/ancients-lab\/history$/.test(route);
+        if(req.method!=='GET'||(!history&&route!=='/api/matches'))
           return reply(res,400,{code:'QUERY_NOT_SUPPORTED'});
         before=url.searchParams.get('before');
-        if(url.searchParams.size!==1||!before||!MATCH_UUID.test(before))
+        if(url.searchParams.size!==1||!before||(history?!/^[1-9]\d*$/.test(before)||!Number.isSafeInteger(Number(before)):!MATCH_UUID.test(before)))
           return reply(res,400,{code:'QUERY_NOT_SUPPORTED'});
       }
       if (config && req.method === 'GET' && (route === '/' || BROWSER_ASSETS.has(route))) {
@@ -187,7 +188,7 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
         const result = invitations.rejectInvitation({sessionToken: token, invitationToken: body.invitationToken});
         return reply(res, ...Object.values(domainReply(result)));
       }
-      const matchRoute = /^\/api\/matches\/([0-9a-fA-F-]{36})(?:\/(invitations|commands|events|updates|deck\/initialize|ancients-lab(?:\/(?:initialize|commands|updates))?))?$/.exec(route);
+      const matchRoute = /^\/api\/matches\/([0-9a-fA-F-]{36})(?:\/(invitations|commands|events|updates|deck\/initialize|ancients-lab(?:\/(?:initialize|commands|updates|history))?))?$/.exec(route);
       if (!matchRoute) return reply(res, 404, {code: 'NOT_FOUND'});
       const [, matchId, resource] = matchRoute;
       const lobby = invitations.getMatch({sessionToken: token, matchId});
@@ -250,14 +251,17 @@ export function createAccessGateway({identity, invitations, getStore, browser = 
       if (ancientsBrowserLab && resource?.startsWith('ancients-lab')) {
         const store=await getStore(matchId);
         // Every read and write rechecks live membership via the SQLite store.
-        if (req.method==='GET' && resource==='ancients-lab') {
+        if (req.method==='GET' && (resource==='ancients-lab'||resource==='ancients-lab/history')) {
+          const historyOnly=resource==='ancients-lab/history';
+          if(historyOnly&&!before)return reply(res,400,{code:'INVALID_HISTORY_CURSOR'});
           if(typeof store.viewExperimentalSectionHistory!=='function')
             return reply(res,404,{code:'NOT_FOUND'});
-          const result=store.viewExperimentalSectionHistory({sessionToken:token});
+          const result=store.viewExperimentalSectionHistory({sessionToken:token,...(historyOnly?{before:Number(before)}:{})});
           if(result.status!==200)
             return reply(res,result.status,{code:result.code});
           if(result.view?.matchId!==matchId||result.view.status!=='LAB_ONLY'||result.view.you!==actor)
             return reply(res,503,{code:'SERVICE_UNAVAILABLE'});
+          if(historyOnly)return reply(res,200,{matchId,publicHistory:result.view.publicHistory});
           return reply(res,200,{matchId,status:lobby.status,
             players:lobby.players,state:result.view});
         }

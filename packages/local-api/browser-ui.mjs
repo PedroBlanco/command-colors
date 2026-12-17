@@ -649,17 +649,63 @@ function ancientsEscapeRouteLabel(option){
     (option.risks?.length?' · riesgos: '+option.risks.map(r=>ancientsEscapeRiskName(r)+' ('+r.diceCount+(r.diceCount===1?' dado)':' dados)')).join('; '):'');
 }
 
-let ancientsHistoryScope='';
+let ancientsHistoryScope='',historyPage=null,historyCursors=[],historyRequest=0;
+function historyButtons(busy=false){
+  el('history-older').disabled=busy||!(historyPage?.firstSequence>1);
+  el('history-newer').disabled=busy||!historyCursors.length;
+  el('history-latest').disabled=busy||!historyCursors.length;
+}
+async function navigateHistory(direction){
+  if(!historyPage||!cached)return;
+  const ticket=privateScope.capture(),id=cached.matchId,request=++historyRequest;
+  const cursors=direction==='older'?[...historyCursors,historyPage.firstSequence]:
+    direction==='newer'?historyCursors.slice(0,-1):[];
+  const current=()=>request===historyRequest&&privateScope.isCurrent(ticket,id);
+  historyButtons(true);
+  try{
+    let page=cached.publicHistory;
+    if(cursors.length){
+      const before=cursors.at(-1);
+      const data=await api('GET','/api/matches/'+id+'/ancients-lab/history?before='+before);
+      if(!current())return;
+      page=data.publicHistory;
+      if(data.matchId!==id||page?.total!==cached.revision||page.items?.at(-1)?.sequence!==before-1){
+        revisionRefresh.request();
+        message('El historial ha cambiado. Actualizando la partida.');
+        return;
+      }
+    }
+    historyCursors=cursors;
+    showHistoryPage(cached,page);
+  }catch(error){
+    if(current()){
+      message('No se pudo consultar el historial. Vuelve a intentarlo.');
+      revisionRefresh.request();
+    }
+  }finally{if(current())historyButtons();}
+}
+for(const direction of ['older','newer','latest']){
+  el('history-'+direction).addEventListener('click',()=>navigateHistory(direction));
+}
 function renderAncientsHistory(state){
   const history=state?.status==='LAB_ONLY'&&Array.isArray(state.publicHistory?.items)?state.publicHistory:null;
-  const panel=el('ancients-history'),list=el('ancients-history-items');
+  const panel=el('ancients-history');
   panel.hidden=!history;
   const scope=history?[state.matchId,state.you,state.revision].join(':'):'';
   if(history&&ancientsHistoryScope===scope)return;
   ancientsHistoryScope=scope;
+  historyRequest++;
+  historyCursors=[];
+  showHistoryPage(state,history);
+}
+function showHistoryPage(state,history){
+  const panel=el('ancients-history'),list=el('ancients-history-items');
+  historyPage=history;
+  historyButtons();
   list.replaceChildren();
+  list.scrollTop=0;
   el('ancients-history-summary').textContent=!history?'':history.total===0?'Todavía no hay acciones registradas.':
-    'Últimas '+history.items.length+' de '+history.total+' acciones públicas · revisiones '+history.firstSequence+'–'+history.total+'.';
+    'Acciones públicas '+history.firstSequence+'–'+history.items.at(-1).sequence+' de '+history.total+'.';
   if(!history){panel.open=false;return;}
   for(const entry of [...history.items].reverse()){
     const item=document.createElement('li'),heading=document.createElement('strong');

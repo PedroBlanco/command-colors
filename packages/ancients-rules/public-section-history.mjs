@@ -195,16 +195,25 @@ function describe(event,corrected=false){
  return result;
 }
 
-export function projectPublicSectionHistory(rows){
- const events=rows.slice(-SECTION_PUBLIC_HISTORY_LIMIT).map(row=>{
+export function projectPublicSectionHistory(rows,before){
+ if(before!==undefined&&(!Number.isSafeInteger(before)||before<1))throw new Error('INVALID_SECTION_HISTORY_CURSOR');
+ const end=before===undefined?rows.length:Math.min(rows.length,before-1);
+ const readEvent=row=>{
   // The bridge already compares these exact bytes with deterministic replay.
   // Fail closed on any mismatch rather than falling back to an internal object.
   const event=JSON.parse(row.payload);
   if(row.visibility!=='public'||event.visibility!=='public'||event.sequence!==row.sequence||
     !Number.isSafeInteger(row.sequence)||row.sequence<1||typeof event.kind!=='string')throw new Error('INVALID_SECTION_PUBLIC_HISTORY');
   return event;
- });
+ };
+ const events=rows.slice(Math.max(0,end-SECTION_PUBLIC_HISTORY_LIMIT),end).map(readEvent);
  const corrected=new Set(events.filter(e=>e.kind==='SECTION_MOVEMENT_REOPENED_LAB'||e.kind==='MOVE_CORRECTION_ACCEPTED').map(e=>e.revisedRevision));
+ // A later page may contain the correction of a move on this page.
+ for(let i=end;i<rows.length;i++){
+  if(!rows[i].payload.includes('"revisedRevision"'))continue;
+  const event=readEvent(rows[i]);
+  if(event.kind==='SECTION_MOVEMENT_REOPENED_LAB'||event.kind==='MOVE_CORRECTION_ACCEPTED')corrected.add(event.revisedRevision);
+ }
  const items=events.map(event=>describe(event,corrected.has(event.sequence)&&['SECTION_FOOT_PATH_APPLIED_LAB','SECTION_MOUNTED_PATH_APPLIED_LAB','SECTION_LEADER_PATH_APPLIED_LAB'].includes(event.kind)));
  return {total:rows.length,firstSequence:items[0]?.sequence??null,items};
 }
